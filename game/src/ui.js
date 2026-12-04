@@ -308,6 +308,67 @@ export function drawSectorPanel(ctx, game, x, y, w, h) {
   ctx.restore();
 }
 
+// The cover scrim: full frame, drawn after the world layer and before the
+// HUD cards and the title, so the world reads as a dimmed backdrop.
+export function drawCoverScrim(ctx, w, h) {
+  ctx.fillStyle = 'rgba(5,9,18,0.62)';
+  ctx.fillRect(0, 0, w, h);
+}
+
+// The cover lockup: title block only, drawn above the scrim. Canvas
+// primitives only, in the same face as the rest of the HUD.
+export function drawCoverLockup(ctx, w, h, timeSec) {
+  const cx = w / 2;
+
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.font = '60px ui-monospace, "Cascadia Mono", Consolas, monospace';
+  ctx.letterSpacing = '0.18em';
+
+  // stronger halo: two blurred dark copies, 3 px and 7 px offsets, before
+  // the crisp text
+  ctx.fillStyle = 'rgba(4,6,12,0.45)';
+  ctx.save();
+  ctx.shadowColor = 'rgba(4,6,12,0.45)';
+  ctx.shadowBlur = 12;
+  ctx.shadowOffsetX = 3;
+  ctx.shadowOffsetY = 3;
+  ctx.fillText('DRIFT & SAMPLE', cx, 292);
+  ctx.restore();
+  ctx.save();
+  ctx.shadowColor = 'rgba(4,6,12,0.45)';
+  ctx.shadowBlur = 28;
+  ctx.shadowOffsetX = 7;
+  ctx.shadowOffsetY = 7;
+  ctx.fillText('DRIFT & SAMPLE', cx, 297);
+  ctx.restore();
+
+  // the crisp wordmark
+  ctx.fillStyle = 'rgba(236,244,255,0.95)';
+  ctx.fillText('DRIFT & SAMPLE', cx, 290);
+
+  // 1 px rule, centred
+  ctx.letterSpacing = '0em';
+  ctx.strokeStyle = 'rgba(120,200,190,0.5)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(cx - 260, 322);
+  ctx.lineTo(cx + 260, 322);
+  ctx.stroke();
+
+  // subtitle
+  ctx.font = '20px ui-monospace, "Cascadia Mono", Consolas, monospace';
+  ctx.letterSpacing = '0.08em';
+  ctx.fillStyle = 'rgba(207,227,242,0.7)';
+  ctx.fillText('a survey run through the quiet shelf', cx, 358);
+
+  // pulsing prompt, 1.6 s between 0.45 and 0.85
+  const pulse01 = 0.5 + 0.5 * Math.sin((timeSec / 1.6) * Math.PI * 2);
+  ctx.fillStyle = `rgba(207,227,242,${0.45 + 0.4 * pulse01})`;
+  ctx.fillText('PRESS SPACE TO DRIFT', cx, 660);
+  ctx.restore();
+}
+
 function rivalActivity(r, game) {
   if (r.dead) return '';
   if (r.temperament === 'aggressive' && Math.hypot(game.ship.x - r.x, game.ship.y - r.y) < 650) {

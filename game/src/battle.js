@@ -574,14 +574,16 @@ export class Battle {
       ctx.fillStyle = r.colour;
       ctx.fillRect(r.x - 20, r.y - 28, 40 * (r.hp / r.maxHp), 4);
     }
-    // name tag
-    ctx.save();
-    ctx.fillStyle = r.colour;
-    ctx.globalAlpha = 0.85;
-    ctx.font = '700 11px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(r.name, r.x, r.y - 36);
-    ctx.restore();
+    // name tag (the cover silences every world-space word)
+    if (!r.silent) {
+      ctx.save();
+      ctx.fillStyle = r.colour;
+      ctx.globalAlpha = 0.85;
+      ctx.font = '700 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(r.name, r.x, r.y - 36);
+      ctx.restore();
+    }
   }
 
   drawDrone(ctx, d) {

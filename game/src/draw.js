@@ -263,9 +263,11 @@ export function drawBody(ctx, body, time) {
 
   // body label + status line (ARTSPEC 4). A claim stacks above the name
   // (18 px apart); staged bodies can flip the name below the body so it
-  // clears the HUD panel.
-  const labelY = body.labelBelow ? cy + r + 18 : cy - r - 16;
-  text(ctx, body.name, cx, labelY, { size: 13, colour: '#cfe3f2', spacing: 0.12, align: 'center' });
+  // clears the HUD panel. The cover silences every world label.
+  if (!body.silent) {
+    const labelY = body.labelBelow ? cy + r + 18 : cy - r - 16;
+    text(ctx, body.name, cx, labelY, { size: 13, colour: '#cfe3f2', spacing: 0.12, align: 'center' });
+  }
   let status = '';
   let statusColour = '#9fb4cc';
   let claimAbove = false;
@@ -280,7 +282,7 @@ export function drawBody(ctx, body, time) {
     status = `SURVEYING ${Math.round(body.progress * 100)}%`;
     statusColour = '#cfe3f2';
   }
-  if (status && !body.panelStatus) {
+  if (status && !body.panelStatus && !body.silent) {
     const statusY = claimAbove ? cy - r - 34 : cy + r + 18;
     text(ctx, status, cx, statusY, { size: 11, colour: statusColour, spacing: 0.08, align: 'center' });
   }

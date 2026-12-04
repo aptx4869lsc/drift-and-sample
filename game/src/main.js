@@ -386,8 +386,13 @@ function drawStaged() {
   if (shot === 'cover') {
     buttons = [];
     game.draw(ctx);
+    // full-frame scrim over the world: planets, ships and world labels read
+    // as a dimmed backdrop; the HUD cards and the title sit above it
+    ui.drawCoverScrim(ctx, w, h);
     ui.drawChart(ctx, game, 1560 - 230, 20, 230, 150);
     ui.drawAgents(ctx, game, 1560 - 240, 214, 240, 300);
+    // the title lockup: cover only, never in a live run
+    ui.drawCoverLockup(ctx, w, h, performance.now() / 1000);
     return;
   }
   if (shot === 'play') {
@@ -514,6 +519,10 @@ function stageCover(g) {
   // the relay staged clear of the chart panel: its station rings and diamond
   // must never spill under the widget
   g.relay.x = 1000; g.relay.y = 1750;
+  // the cover draws no world-space text at all: no body names, no status
+  // lines, no agent tags — the bodies, ships, rings and pickups still render
+  g.bodies.forEach((b) => { b.silent = true; });
+  g.battle.rivals.forEach((r) => { r.silent = true; });
   g.snap(790, 480);
 }
 
