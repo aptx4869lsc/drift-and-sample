@@ -1,16 +1,14 @@
 // main.ts — the entrypoint for DRIFT & SAMPLE.
 //
-// This script hands the game in. It serves the game/ folder (plain static
-// files: index.html and its ES modules, no library, no network request at
-// runtime) on a local port, then copies game/ and screenshots/ from beside
-// this file to the output directory and writes dossier.json, the summary
-// the judge reads, with the vendored make.fun library. Everything here is
-// Node 22 standard library; nothing is installed.
+// This program hands the game in: it copies game/ and screenshots/ from beside
+// this file into the output directory and writes dossier.json, the summary
+// the judge reads, with the vendored make.fun library. It does not serve the
+// game — `node serve.ts` is the separate local preview server for playing it
+// in a browser. Everything here is Node 22 standard library; nothing is
+// installed, and the program writes its output and exits.
 //
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   node main.ts
-//   node main.ts --port 8123
-//   PORT=8123 node main.ts
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
@@ -21,96 +19,6 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
-
-// ---- port handling: --port wins, then PORT, then 8080 -----------------------
-
-function resolvePort(): number {
-  const args = process.argv.slice(2);
-  const index = args.indexOf('--port');
-  if (index !== -1) {
-    const fromArg = Number(args[index + 1]);
-    if (Number.isInteger(fromArg) && fromArg > 0 && fromArg < 65536) return fromArg;
-  }
-  const fromEnv = Number(process.env.PORT);
-  if (Number.isInteger(fromEnv) && fromEnv > 0 && fromEnv < 65536) return fromEnv;
-  return 8080;
-}
-
-const port = resolvePort();
-
-// ---- the game's own content types ------------------------------------------
-
-const MIME_TYPES: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.png': 'image/png',
-  '.ico': 'image/x-icon',
-  '.json': 'application/json; charset=utf-8',
-};
-
-function contentTypeFor(file: string): string {
-  const ext = file.slice(file.lastIndexOf('.')).toLowerCase();
-  return MIME_TYPES[ext] ?? 'application/octet-stream';
-}
-
-// ---- the server --------------------------------------------------------------
-
-import { createReadStream, statSync } from 'node:fs';
-import { createServer } from 'node:http';
-import { extname, normalize, resolve, sep } from 'node:path';
-
-const gameRoot = resolve(join(here, 'game'));
-
-createServer((request, response) => {
-  const url = new URL(request.url ?? '/', 'http://localhost');
-  let pathname: string;
-  try {
-    pathname = decodeURIComponent(url.pathname);
-  } catch {
-    response.writeHead(400, { 'content-type': 'text/html; charset=utf-8' });
-    response.end(notFoundPage('bad request'));
-    return;
-  }
-  if (pathname.endsWith('/')) pathname += 'index.html';
-  const file = resolve(join(gameRoot, normalize(pathname)));
-  if (file !== gameRoot && !file.startsWith(gameRoot + sep)) {
-    response.writeHead(403, { 'content-type': 'text/html; charset=utf-8' });
-    response.end(notFoundPage('forbidden'));
-    return;
-  }
-  let size: number;
-  try {
-    const stats = statSync(file);
-    if (!stats.isFile()) throw new Error('not a file');
-    size = stats.size;
-  } catch {
-    response.writeHead(404, { 'content-type': 'text/html; charset=utf-8' });
-    response.end(notFoundPage('not found'));
-    return;
-  }
-  response.writeHead(200, {
-    'content-type': contentTypeFor(file),
-    'content-length': size,
-    'cache-control': 'no-store',
-  });
-  createReadStream(file).pipe(response);
-}).listen(port, '127.0.0.1', () => {
-  // startup banner: the game's name and the port it landed on
-  console.log(`DRIFT & SAMPLE — survey console on http://localhost:${port}`);
-});
-
-function notFoundPage(reason: string): string {
-  return [
-    '<!doctype html>',
-    '<html lang="en"><head><meta charset="utf-8"><title>404 — Drift &amp; Sample</title>',
-    '<style>body{background:#04060c;color:#9fb4cc;font:16px system-ui,sans-serif;display:grid;place-items:center;height:100vh;margin:0}</style>',
-    '</head><body>',
-    `<p style="letter-spacing:.14em">404 — ${reason}</p>`,
-    '<p style="color:#5d718c">the survey console is not at that address.</p>',
-    '</body></html>',
-  ].join('');
-}
 
 // ---- the submission copy ----------------------------------------------------
 
@@ -137,6 +45,14 @@ try {
   process.exitCode = 1;
 }
 
+// ---- dossier refusals: this block is the same in every make.fun game and app kit's main.ts ----
+
+/**
+ * Every refusal buildDossier would make of `dir` under `caps`, one line each, where buildDossier itself stops at the
+ * first: a cap (`dossier cap:`) with the path over it and what was measured, a count or bytes, or another rule a file
+ * breaks (`dossier:`). `root` is the directory the kit hands in, game or app. It reads only directory listings and
+ * each screenshot's first 8 bytes.
+ */
 function dossierRefusals(dir: string, root: 'game' | 'app'): string[] {
   const found: string[] = [];
   const n = (v: number): string => v.toLocaleString('en-US');
@@ -157,6 +73,7 @@ function dossierRefusals(dir: string, root: 'game' | 'app'): string[] {
     }
   };
 
+  // The tree, walked as buildDossier walks it: every file, directory and link is an entry, and the files' sizes are summed.
   const treeDir = join(dir, root);
   const maxEntries = cap('max_files') ?? Infinity;
   const maxTreeBytes = cap('max_bytes') ?? Infinity;
@@ -166,6 +83,7 @@ function dossierRefusals(dir: string, root: 'game' | 'app'): string[] {
     const files: { path: string; bytes: number }[] = [];
     const directories: string[] = [];
     const longPaths: string[] = [];
+    // The entries in each directory at the tree's root, at any depth: where a count over the cap comes from.
     const under = new Map<string, number>();
     let entries = 0;
     const stack = [''];
@@ -203,6 +121,7 @@ function dossierRefusals(dir: string, root: 'game' | 'app'): string[] {
     else if (index.bytes > INDEX_HTML_MAX_BYTES) found.push(`dossier cap: ${root}/index.html is ${n(index.bytes)} bytes (max ${n(INDEX_HTML_MAX_BYTES)})`);
   }
 
+  // screenshots/: its plain files whose names do not start with '.', in name order, as buildDossier reads them.
   const shotsDir = join(dir, 'screenshots');
   const maxShots = Math.min(caps.screenshots?.max ?? DOSSIER_MAX_IMAGES, DOSSIER_MAX_IMAGES);
   const maxShotBytes = Math.min(caps.screenshots?.max_bytes ?? DOSSIER_MAX_BYTES, DOSSIER_MAX_BYTES);
@@ -235,12 +154,13 @@ function dossierRefusals(dir: string, root: 'game' | 'app'): string[] {
   return found;
 }
 
+/** What main.ts prints on stderr when buildDossier refuses: every refusal dossierRefusals finds, then buildDossier's own words. */
 function refusalReport(dir: string, root: 'game' | 'app', capsArg: DossierCaps, err: Error): string {
   let found: string[] = [];
   try {
     found = dossierRefusals(dir, root);
   } catch {
-    // a file that went away mid-walk: buildDossier's own words below still name what it refused
+    // A file that went away mid-walk: buildDossier's own words below still name what it refused.
   }
   if (found.length === 0) return `main.ts: no dossier.json written: ${err.message}`;
   return [
