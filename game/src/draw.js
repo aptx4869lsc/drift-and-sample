@@ -164,15 +164,25 @@ export function drawBody(ctx, body, time) {
 
   // 2–4. disc, clipped
   ctx.save();
+  if (body.dim) ctx.globalAlpha = 0.35; // a distant giant reads intentional, not smeared
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.clip();
 
   const disc = ctx.createRadialGradient(lx, ly, r * 0.1, lx, ly, r * 1.55);
-  disc.addColorStop(0, lighten(def.base, 0.35));
-  disc.addColorStop(0.45, def.base);
-  disc.addColorStop(0.80, darken(def.base, 0.25));
-  disc.addColorStop(1, darken(def.base, 0.55));
+  if (body.kind === 'gas') {
+    // a real terminator: the upper-left limb near RGB 214,220,232, the
+    // lower-right limb falling to RGB 96,104,126
+    disc.addColorStop(0, '#d6dce8');
+    disc.addColorStop(0.45, '#97a6c4');
+    disc.addColorStop(0.80, '#5d6a85');
+    disc.addColorStop(1, '#606e7e');
+  } else {
+    disc.addColorStop(0, lighten(def.base, 0.35));
+    disc.addColorStop(0.45, def.base);
+    disc.addColorStop(0.80, darken(def.base, 0.25));
+    disc.addColorStop(1, darken(def.base, 0.55));
+  }
   ctx.fillStyle = disc;
   ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
 
@@ -188,14 +198,16 @@ export function drawBody(ctx, body, time) {
   ctx.fillStyle = term;
   ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
   ctx.restore();
+  if (body.dim) ctx.globalAlpha = 1;
 
-  // 5. rim light on the lit limb
+  // 5. rim light on the lit limb — gas carries a thin 2 px cool rim,
+  // rocks/ice a lower-right one
   const lightAng = Math.atan2(ly - cy, lx - cx);
   ctx.save();
   ctx.shadowBlur = 10;
-  ctx.shadowColor = 'rgba(190,225,255,0.85)';
-  ctx.strokeStyle = 'rgba(190,225,255,0.85)';
-  ctx.lineWidth = 2.5;
+  ctx.shadowColor = body.kind === 'gas' ? 'rgba(226,238,255,0.55)' : 'rgba(190,225,255,0.85)';
+  ctx.strokeStyle = body.kind === 'gas' ? 'rgba(226,238,255,0.55)' : 'rgba(190,225,255,0.85)';
+  ctx.lineWidth = body.kind === 'gas' ? 2 : 2.5;
   ctx.beginPath();
   ctx.arc(cx, cy, r - 1, lightAng - Math.PI / 3, lightAng + Math.PI / 3);
   ctx.stroke();
@@ -219,8 +231,8 @@ export function drawBody(ctx, body, time) {
   ctx.arc(cx, cy, r * 1.28, 0, Math.PI * 2);
   ctx.fill();
 
-  // 7 (front half)
-  if (body.ring) drawRingHalf(ctx, body, false);
+  // 7. ring — one continuous ellipse, clipped outside the disc
+  if (body.ring) drawRing(ctx, body);
 
   // 8. satellite
   drawMoon(ctx, body, time);
@@ -282,6 +294,22 @@ function drawSurface(ctx, body, time) {
   const rng = rngFromString(body.id + ':surface');
 
   if (body.kind === 'gas') {
+    // three very faint latitude bands, 6-10 px tall
+    for (let i = 0; i < 3; i++) {
+      const by = cy + (i - 1) * r * 0.4;
+      const bh = r * (0.05 + i * 0.015);
+      ctx.fillStyle = `rgba(255,255,255,${0.05 + i * 0.015})`;
+      ctx.fillRect(cx - r, by - bh / 2, r * 2, bh);
+    }
+    // four soft crater pocks in the lower-right quadrant
+    for (let i = 0; i < 4; i++) {
+      const px = cx + r * (0.2 + 0.2 * ((i * 7) % 3));
+      const py = cy + r * (0.25 + 0.18 * ((i * 5) % 3));
+      ctx.fillStyle = 'rgba(0,0,0,0.06)';
+      ctx.beginPath();
+      ctx.ellipse(px, py, r * 0.049, r * 0.035, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     const n = rng.int(9, 13);
     for (let i = 0; i < n; i++) {
       const y = cy + (i - (n - 1) / 2) * r * 0.15;
@@ -314,8 +342,8 @@ function drawSurface(ctx, body, time) {
       const d = Math.sqrt(rng()) * r * 0.85;
       const px = cx + Math.cos(a) * d;
       const py = cy + Math.sin(a) * d;
-      const cr = r * (0.06 + rng() * 0.08);
-      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      const cr = r * (0.06 + rng() * 0.08) * 0.7;
+      ctx.fillStyle = 'rgba(0,0,0,0.06)';
       ctx.beginPath();
       ctx.ellipse(px, py, cr, cr * 0.75, rng() * Math.PI, 0, Math.PI * 2);
       ctx.fill();
@@ -438,56 +466,23 @@ function shadeShift(hex, amt) {
   return amt >= 0 ? lighten(hex, amt) : darken(hex, -amt);
 }
 
-function drawRingHalf(ctx, body, back) {
+function drawRing(ctx, body) {
   const cx = body.x;
   const cy = body.y;
   const r = body.r;
-  const R = r * 1.7;
   ctx.save();
   ctx.translate(cx, cy);
-  ctx.rotate(-0.5);
-  ctx.scale(1, 0.38);
+  ctx.rotate(-18 * Math.PI / 180);
+  // clip to outside the disc: no part of the ellipse is drawn inside the body
   ctx.beginPath();
-  if (back) {
-    // the back half is masked outside the disc: nothing crosses the face
-    ctx.rect(-R, -R, R * 2, R);
-    ctx.arc(0, 0, r * 1.12, 0, Math.PI * 2, true);
-    ctx.clip('evenodd');
-  } else {
-    // a thin front arc across the lower half only
-    ctx.rect(-R, 0, R * 2, R);
-    ctx.clip();
-  }
-  if (back) {
-    const rings = [
-      { rad: r * 1.34, w: 10, a: 0.18 },
-      { rad: r * 1.44, w: 5, a: 0.26 },
-      { rad: r * 1.58, w: 2, a: 0.45 }
-    ];
-    for (const ring of rings) {
-      ctx.strokeStyle = `rgba(200,210,235,${ring.a})`;
-      ctx.lineWidth = ring.w;
-      ctx.beginPath();
-      ctx.arc(0, 0, ring.rad, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 1.40, 0, Math.PI * 2);
-    ctx.stroke();
-  } else {
-    ctx.strokeStyle = 'rgba(200,210,235,0.5)';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 1.44, Math.PI * 0.15, Math.PI * 0.85);
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,255,255,0.4)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 1.40, Math.PI * 0.2, Math.PI * 0.8);
-    ctx.stroke();
-  }
+  ctx.rect(-r * 3, -r * 3, r * 6, r * 6);
+  ctx.arc(0, 0, r, 0, Math.PI * 2, true);
+  ctx.clip('evenodd');
+  ctx.strokeStyle = 'rgba(170,186,214,0.30)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r * 1.75, r * 0.42, 0, 0, Math.PI * 2);
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -526,73 +521,68 @@ export function drawShip(ctx, ship, time, zoom, scale = 1) {
   ctx.save();
   ctx.translate(ship.x, ship.y);
   ctx.rotate(ship.angle);
-  // the ship never scales with zoom; staged frames pass an extra scale
-  ctx.scale(scale / zoom, scale / zoom);
-  // engine flame: 26 px long in screen space, with a soft outer glow
-  const flameLen = 26 / scale;
+  // the ship never scales with zoom; staged frames pass an extra scale.
+  // the player hull reads 1.15x its drawn size everywhere it appears.
+  ctx.scale((scale * 1.15) / zoom, (scale * 1.15) / zoom);
 
+  // ion trail: a single short tapered cone from the nozzles, fading to nothing
   if (ship.thrusting) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    const flick = 0.65 + 0.35 * Math.sin(time * 40);
-    ctx.fillStyle = `rgba(150,215,255,${0.75 * flick})`;
+    const cone = ctx.createLinearGradient(-11, 0, -23, 0);
+    cone.addColorStop(0, 'rgba(180,230,255,0.55)');
+    cone.addColorStop(1, 'rgba(180,230,255,0)');
+    ctx.fillStyle = cone;
     ctx.beginPath();
-    ctx.moveTo(-6, -3);
-    ctx.lineTo(-flameLen, 0);
-    ctx.lineTo(-6, 0);
+    ctx.moveTo(-11, -2.5);
+    ctx.lineTo(-23, 0);
+    ctx.lineTo(-11, 2.5);
     ctx.closePath();
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(-6, 3);
-    ctx.lineTo(-flameLen, 0);
-    ctx.lineTo(-6, 0);
-    ctx.closePath();
-    ctx.fill();
-    const ng = ctx.createRadialGradient(-flameLen * 0.55, 0, 1, -flameLen * 0.55, 0, 13 / scale);
-    ng.addColorStop(0, 'rgba(150,215,255,0.30)');
-    ng.addColorStop(1, 'rgba(150,215,255,0)');
-    ctx.fillStyle = ng;
-    ctx.beginPath();
-    ctx.arc(-flameLen * 0.55, 0, 13 / scale, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
-  } else {
-    // vapour trail while drifting
-    const speed = Math.hypot(ship.vx, ship.vy);
-    if (speed > 20) {
-      for (let i = 0; i < 6; i++) {
-        const d = 10 + i * 7;
-        const a = 0.25 * (1 - i / 6);
-        ctx.fillStyle = `rgba(160,200,235,${a})`;
-        ctx.beginPath();
-        ctx.arc(-d, Math.sin(time * 3 + i) * 2, 2.2 - i * 0.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
   }
 
-  // dart body — a swept-wing arrow
-  const hull = ctx.createLinearGradient(0, -13, 0, 13);
+  // slim hull, pointed at the nose
+  const hull = ctx.createLinearGradient(0, -5, 0, 5);
   hull.addColorStop(0, '#dfe9f5');
   hull.addColorStop(1, '#7f93aa');
   ctx.fillStyle = hull;
   ctx.beginPath();
-  ctx.moveTo(24, 0);
-  ctx.lineTo(-16, -13);
-  ctx.lineTo(-9, 0);
-  ctx.lineTo(-16, 13);
+  ctx.moveTo(18, 0);
+  ctx.lineTo(-10, -4.5);
+  ctx.lineTo(-8, 0);
+  ctx.lineTo(-10, 4.5);
   ctx.closePath();
   ctx.fill();
 
-  // bright cockpit dot at the nose
-  ctx.save();
-  ctx.shadowBlur = 6;
-  ctx.shadowColor = '#bfe6ff';
-  ctx.fillStyle = '#bfe6ff';
+  // two thin swept wings
+  ctx.fillStyle = '#8fa3b8';
   ctx.beginPath();
-  ctx.arc(16, 0, 2.6, 0, Math.PI * 2);
+  ctx.moveTo(4, -3);
+  ctx.lineTo(-7, -10);
+  ctx.lineTo(-9, -4);
+  ctx.closePath();
   ctx.fill();
-  ctx.restore();
+  ctx.beginPath();
+  ctx.moveTo(4, 3);
+  ctx.lineTo(-7, 10);
+  ctx.lineTo(-9, 4);
+  ctx.closePath();
+  ctx.fill();
+
+  // cockpit canopy: a short dark-teal wedge on the front third
+  ctx.fillStyle = '#1e3d47';
+  ctx.beginPath();
+  ctx.moveTo(13, 0);
+  ctx.lineTo(4, -2.6);
+  ctx.lineTo(4, 2.6);
+  ctx.closePath();
+  ctx.fill();
+
+  // two engine nozzles at the tail
+  ctx.fillStyle = '#3d4a5c';
+  ctx.fillRect(-11.5, -3.6, 2.8, 2.8);
+  ctx.fillRect(-11.5, 0.8, 2.8, 2.8);
 
   ctx.restore();
 }

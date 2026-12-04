@@ -205,8 +205,11 @@ export function drawSectorPanel(ctx, game, x, y, w, h) {
   ctx.rect(x, y, w, h);
   ctx.clip();
 
-  text(ctx, game.sector.name, x + 20, y + 34, { size: 22, colour: '#cfe3f2', spacing: 0.1, bold: true });
-  text(ctx, 'SECTOR CHART · 6 BODIES', x + 20, y + 56, { size: 13, colour: '#5d718c', spacing: 0.1 });
+  text(ctx, 'SECTOR CHART', x + 20, y + 34, { size: 22, colour: '#cfe3f2', spacing: 0.1, bold: true });
+  const scanning = game.bodies.find((b) => b.progress > 0 && !b.scanned && !b.claimedBy);
+  const pct = scanning ? Math.round(scanning.progress * 100) : null;
+  const subline = scanning ? '6 BODIES · SURVEYING ' + pct + '%' : '6 BODIES';
+  text(ctx, subline, x + 20, y + 56, { size: 13, colour: '#5d718c', spacing: 0.1 });
 
   // the six nearest bodies to the ship
   const ship = game.ship;
@@ -278,27 +281,27 @@ export function drawSectorPanel(ctx, game, x, y, w, h) {
     text(ctx, state, x + 20, ry + 20, { size: 15, colour: stateColour, spacing: 0.08 });
   });
 
-  // the panel's own compass rose, in the lower right corner
-  const rx = x + w - 36;
-  const ry = y + h - 34;
+  // the panel's own compass rose: top-right of the chart box, inset 14 px,
+  // shrunk to r 9 so it clears the last list row
+  const rx = mx + mw - 14;
+  const ry = my + 14;
   ctx.strokeStyle = 'rgba(159,180,204,0.6)';
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.arc(rx, ry, 15, 0, Math.PI * 2);
+  ctx.arc(rx, ry, 9, 0, Math.PI * 2);
   ctx.stroke();
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2;
     ctx.beginPath();
-    ctx.moveTo(rx + Math.cos(a) * 6, ry + Math.sin(a) * 6);
-    ctx.lineTo(rx + Math.cos(a) * 15, ry + Math.sin(a) * 15);
+    ctx.moveTo(rx + Math.cos(a) * 4, ry + Math.sin(a) * 4);
+    ctx.lineTo(rx + Math.cos(a) * 9, ry + Math.sin(a) * 9);
     ctx.stroke();
   }
-  text(ctx, 'N', rx, ry - 24, { size: 13, colour: '#9fb4cc', align: 'center', bold: true });
+  text(ctx, 'N', rx, ry - 16, { size: 11, colour: '#9fb4cc', align: 'center', bold: true });
 
-  // a live scan's status: its own row under the compass, 16 px clear
-  const scanning = game.bodies.find((b) => b.progress > 0 && !b.scanned && !b.claimedBy);
-  if (scanning) {
-    text(ctx, `SURVEYING ${Math.round(scanning.progress * 100)}%`, x + 20, ry + 15 + 16, {
+  // a live scan's status: raised 10 px off the border, 16 px inner padding
+  if (pct !== null) {
+    text(ctx, `SURVEYING ${pct}%`, x + 20, y + h - 16, {
       size: 15, colour: '#63b8e8', bold: true
     });
   }

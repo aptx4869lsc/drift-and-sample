@@ -11,9 +11,10 @@
 
 import { Game } from 'game';
 import * as ui from 'ui';
+import { drawBody } from 'draw';
 import { Audio } from 'audio';
 import { loadSave, saveProgress } from 'save';
-import { UPGRADES, SECTOR_WORDS } from 'core';
+import { UPGRADES, SECTOR_WORDS, BODY_KINDS, rngFromString } from 'core';
 
 const canvas = document.querySelector('canvas');
 const ctx = canvas.getContext('2d');
@@ -409,6 +410,26 @@ function drawStaged() {
     // the run summary straight onto the main context, same as the cover
     // branch: world first, then the full summary over it, every frame
     game.draw(ctx);
+    // the lower-right corner: the distant giant plus a seeded scatter of
+    // dust motes and brighter stars so the corner reads as depth, not dead space
+    if (game.distant) drawBody(ctx, game.distant, game.time);
+    const rng = rngFromString('end-corner');
+    for (let i = 0; i < 15; i++) {
+      const mx = 1025 + rng() * 525;
+      const my = 700 + rng() * 175;
+      ctx.fillStyle = `rgba(190,205,230,${0.25 + rng() * 0.35})`;
+      ctx.beginPath();
+      ctx.arc(mx, my, 0.8 + rng() * 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (let i = 0; i < 8; i++) {
+      const sx = 1025 + rng() * 525;
+      const sy = 700 + rng() * 175;
+      ctx.fillStyle = `rgba(220,235,255,${0.4 + rng() * 0.2})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 1.1 + rng() * 0.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ui.drawSummary(ctx, w, h, game, buttons, true);
     return;
   }
@@ -656,6 +677,14 @@ if (STAGED) {
     game.samples = 486;
     game.delivered = true;
     if (game.battle.rivals[0]) { game.battle.rivals[0].x = 1900; game.battle.rivals[0].y = 1100; }
+    // the lower-right corner: a clearly intentional distant giant, its fill
+    // at 0.35 so it reads as depth rather than a smudge
+    if (giant) giant.dim = true;
+    game.distant = {
+      x: 2120, y: 1560, r: 85,
+      kind: 'gas', def: BODY_KINDS.gas, ring: false, scanned: true, claimedBy: null,
+      progress: 0, moon: null, labelBelow: false, dim: true, blinkPh: 0
+    };
     game.snap(1500, 1000);
   } else if (shot === 'vis') {
     stageVis(game);

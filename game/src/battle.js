@@ -516,35 +516,56 @@ export class Battle {
     ctx.translate(r.x, r.y);
     ctx.rotate(r.angle);
     ctx.scale(S, S);
-    // body — the same swept-wing arrow as the player ship
-    const grad = ctx.createLinearGradient(0, -11, 0, 11);
+    // body — the same survey-craft silhouette as the player ship
+    const grad = ctx.createLinearGradient(0, -5, 0, 5);
     grad.addColorStop(0, '#e8eef6');
     grad.addColorStop(1, '#5d718c');
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.moveTo(20, 0);
-    ctx.lineTo(-14, -11);
-    ctx.lineTo(-8, 0);
-    ctx.lineTo(-14, 11);
+    ctx.moveTo(16, 0);
+    ctx.lineTo(-9, -4);
+    ctx.lineTo(-7, 0);
+    ctx.lineTo(-9, 4);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = r.colour;
-    ctx.lineWidth = 1.5 / S;
-    ctx.stroke();
-    // bright cockpit dot
-    ctx.fillStyle = '#bfe6ff';
+    // swept wings in the rival's colour
+    ctx.fillStyle = r.colour;
+    ctx.globalAlpha = 0.85;
     ctx.beginPath();
-    ctx.arc(13, 0, 2.2, 0, Math.PI * 2);
+    ctx.moveTo(3, -2.6);
+    ctx.lineTo(-6, -8.5);
+    ctx.lineTo(-8, -3.4);
+    ctx.closePath();
     ctx.fill();
-    // engine wash
+    ctx.beginPath();
+    ctx.moveTo(3, 2.6);
+    ctx.lineTo(-6, 8.5);
+    ctx.lineTo(-8, 3.4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    // cockpit canopy
+    ctx.fillStyle = '#24384a';
+    ctx.beginPath();
+    ctx.moveTo(11, 0);
+    ctx.lineTo(3.5, -2.2);
+    ctx.lineTo(3.5, 2.2);
+    ctx.closePath();
+    ctx.fill();
+    // engine nozzles
+    ctx.fillStyle = '#39424f';
+    ctx.fillRect(-10, -3, 2.4, 2.4);
+    ctx.fillRect(-10, 0.6, 2.4, 2.4);
+    // engine wash in the rival's colour
     ctx.fillStyle = r.colour;
     ctx.globalAlpha = 0.5;
     ctx.beginPath();
-    ctx.moveTo(-4, -2);
-    ctx.lineTo(-14, 0);
-    ctx.lineTo(-4, 2);
+    ctx.moveTo(-10, -1.8);
+    ctx.lineTo(-17, 0);
+    ctx.lineTo(-10, 1.8);
     ctx.closePath();
     ctx.fill();
+    ctx.globalAlpha = 1;
     ctx.restore();
     // hp bar when hurt
     if (r.hp < r.maxHp) {
