@@ -337,7 +337,7 @@ function drawConsolePanels() {
   const w = canvas.width;
   const h = canvas.height;
   ui.drawChart(ctx, game, 1560 - 230, 20, 230, 150);
-  ui.drawAgents(ctx, game, 1560 - 240, 214, 240, 250);
+  ui.drawAgents(ctx, game, 1560 - 240, 214, 240, 300);
   const cam = game.camera;
   ctx.save();
   ctx.translate(w / 2 - cam.x * cam.zoom, h / 2 - cam.y * cam.zoom);
@@ -386,7 +386,7 @@ function drawStaged() {
     buttons = [];
     game.draw(ctx);
     ui.drawChart(ctx, game, 1560 - 230, 20, 230, 150);
-    ui.drawAgents(ctx, game, 1560 - 240, 214, 240, 250);
+    ui.drawAgents(ctx, game, 1560 - 240, 214, 240, 300);
     return;
   }
   if (shot === 'play') {
@@ -490,7 +490,9 @@ function stageCover(g) {
   });
   g.emit(bx, by, { count: 16, colour: '#bfe6ff', speed: 90, life: 0.5, size: 2 });
 
-  g.relay.x = 1330; g.relay.y = 130;
+  // the relay staged clear of the chart panel: its station rings and diamond
+  // must never spill under the widget
+  g.relay.x = 1000; g.relay.y = 1750;
   g.snap(790, 480);
 }
 
@@ -640,6 +642,9 @@ if (STAGED) {
     if (oasis) { oasis.x = 1650; oasis.y = 1350; oasis.r = 52; }
     const wreck = game.bodies.find((b) => b.kind === 'wreck');
     if (wreck) { wreck.x = 1350; wreck.y = 600; wreck.r = 44; wreck.claimedBy = game.battle.rivals[0]; }
+    // Hush staged clear of the footer line and every neighbouring label
+    const hush = game.bodies.find((b) => b.name === 'Hush');
+    if (hush) { hush.x = 1900; hush.y = 1500; hush.labelBelow = true; }
     game.bodies.forEach((b, i) => {
       if (i < 8 && b !== wreck) b.scanned = true;
     });

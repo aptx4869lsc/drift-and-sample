@@ -84,49 +84,65 @@ export function drawChart(ctx, game, x, y, w, h) {
   ctx.beginPath();
   ctx.rect(x, y, w, h);
   ctx.clip();
+
+  // the mini-map box, inset so every element keeps its margin
+  const mx = x + 10;
+  const my = y + 30;
+  const mw = w - 20;
+  const mh = h - 44;
+  ctx.strokeStyle = 'rgba(120,160,200,0.25)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(mx, my, mw, mh);
+
+  // normalised positions inside the map box
   const sw = game.sector.size[0];
   const sh = game.sector.size[1];
-  const scale = Math.min((w - 20) / sw, (h - 20) / sh);
-  const mw = sw * scale;
-  const mh = sh * scale;
-  const ox = x + (w - mw) / 2;
-  const oy = y + (h - mh) / 2;
-  ctx.save();
-  ctx.translate(ox, oy);
-  ctx.scale(scale, scale);
-
-  // sector frame
-  ctx.strokeStyle = 'rgba(120,160,200,0.2)';
-  ctx.lineWidth = 2 / scale;
-  ctx.strokeRect(0, 0, sw, sh);
+  const nx = (p) => mx + (p.x / sw) * mw;
+  const ny = (p) => my + (p.y / sh) * mh;
 
   // relay diamond
   ctx.save();
-  ctx.translate(game.relay.x, game.relay.y);
+  ctx.translate(nx(game.relay), ny(game.relay));
   ctx.rotate(Math.PI / 4);
   ctx.fillStyle = game.quotaMet ? 'rgba(99,184,232,0.9)' : 'rgba(99,184,232,0.6)';
-  ctx.fillRect(-26, -26, 52, 52);
+  ctx.fillRect(-4, -4, 8, 8);
   ctx.restore();
 
-  // bodies
-  for (const b of game.bodies) {
+  // the six nearest bodies as small discs
+  const ship = game.ship;
+  const six = game.bodies
+    .map((b) => ({ b, d: Math.hypot(b.x - ship.x, b.y - ship.y) }))
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 6)
+    .map((e) => e.b);
+  for (const b of six) {
     ctx.beginPath();
-    ctx.arc(b.x, b.y, Math.max(6, b.r * 0.5), 0, Math.PI * 2);
-    ctx.fillStyle = b.scanned ? 'rgba(111,211,154,0.9)' : rgba(b.def.base, 0.85);
+    ctx.arc(nx(b), ny(b), 3, 0, Math.PI * 2);
+    ctx.fillStyle = b.scanned ? 'rgba(111,211,154,0.95)' : (b.claimedBy ? b.claimedBy.colour : rgba(b.def.base, 0.95));
     ctx.fill();
-    if (b.claimedBy) {
-      ctx.fillStyle = b.claimedBy.colour;
-      ctx.fillRect(b.x - 14, b.y - 14, 28, 28);
-    }
   }
 
-  // ship ring
+  // the ship: a faint ring plus a 4 px arrow in the accent colour
   ctx.beginPath();
-  ctx.arc(game.ship.x, game.ship.y, 18, 0, Math.PI * 2);
-  ctx.strokeStyle = '#cfe3f2';
-  ctx.lineWidth = 3 / scale;
+  ctx.arc(nx(ship), ny(ship), 7, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(207,227,242,0.25)';
+  ctx.lineWidth = 1;
   ctx.stroke();
+  const sa = Math.atan2(game.relay.y - ship.y, game.relay.x - ship.x);
+  ctx.save();
+  ctx.translate(nx(ship), ny(ship));
+  ctx.rotate(sa);
+  ctx.fillStyle = '#63b8e8';
+  ctx.beginPath();
+  ctx.moveTo(5, 0);
+  ctx.lineTo(-3, -3);
+  ctx.lineTo(-3, 3);
+  ctx.closePath();
+  ctx.fill();
   ctx.restore();
+
+  // the RELAY caption: exactly one, right-aligned inside the box's inner edge
+  text(ctx, 'RELAY', x + w - 8, y + h - 18, { size: 10, colour: '#9fb4cc', align: 'right', spacing: 0.1 });
   ctx.restore();
 
   text(ctx, 'CHART', x + 12, y + 22, { size: 12, colour: '#9fb4cc', spacing: 0.12, bold: true });
@@ -136,7 +152,6 @@ export function drawChart(ctx, game, x, y, w, h) {
 // count, and a scrolling event feed of what it did.
 export function drawAgents(ctx, game, x, y, w, h) {
   const rivals = game.battle.rivals;
-  const rowH = 44;
   panel(ctx, x, y, w, h);
   ctx.save();
   ctx.beginPath();
@@ -145,7 +160,9 @@ export function drawAgents(ctx, game, x, y, w, h) {
   text(ctx, 'AGENTS', x + 12, y + 22, { size: 12, colour: '#9fb4cc', spacing: 0.12, bold: true });
 
   rivals.forEach((r, i) => {
-    const ry = y + 34 + i * rowH;
+    // fixed 65 px rows: name + claimed value on one baseline, status line
+    // 18 px lower in the dimmer colour, a clear gap before the next row
+    const ry = y + 34 + i * 65;
     // colour chip
     ctx.fillStyle = r.colour;
     ctx.fillRect(x + 12, ry - 10, 8, 22);
@@ -153,19 +170,19 @@ export function drawAgents(ctx, game, x, y, w, h) {
     text(ctx, `${r.claims.length} CLAIMED`, x + w - 12, ry, {
       size: 12, colour: '#cfe3f2', align: 'right'
     });
-    text(ctx, rivalActivity(r, game), x + 30, ry + 15, { size: 11, colour: '#5d718c' });
+    text(ctx, rivalActivity(r, game), x + 30, ry + 18, { size: 11, colour: '#5d718c' });
     if (r.dead) {
       const left = Math.max(0, Math.ceil(r.respawn));
-      text(ctx, `respawning in ${left}s`, x + w - 12, ry + 15, {
+      text(ctx, `respawning in ${left}s`, x + w - 12, ry + 18, {
         size: 11, colour: '#5d718c', align: 'right'
       });
     }
   });
 
   // event feed: its own block below the rows, 14 px spacing, four lines max,
-  // anchored to the bottom of the fixed-height panel
+  // anchored under the last row
   const feed = game.agentEvents.slice(-4);
-  const feedY = y + h - 4 * 14 - 12;
+  const feedY = y + 34 + rivals.length * 65 + 8;
   feed.forEach((ev, i) => {
     const a = 0.45 + 0.4 * ((i + 1) / Math.max(1, feed.length));
     ctx.fillStyle = ev.colour;
@@ -483,7 +500,10 @@ export function drawPause(ctx, w, h, buttons) {
 export function drawSummary(ctx, w, h, game, buttons, final = false, opts = {}) {
   const cardOnly = Boolean(opts.cardOnly);
   if (!cardOnly) {
-    ctx.fillStyle = 'rgba(4,6,12,0.88)';
+    // a light veil: the sector behind the card must read — planets on their
+    // lit limb around RGB 30-45, star dots faintly visible — while the card
+    // text keeps its contrast
+    ctx.fillStyle = 'rgba(4,6,12,0.58)';
     ctx.fillRect(0, 0, w, h);
   }
   const cx = w / 2;
@@ -530,6 +550,16 @@ export function drawSummary(ctx, w, h, game, buttons, final = false, opts = {}) 
   lines.slice(0, 2).forEach((ln, li) => {
     text(ctx, ln, cx, h * 0.62 + li * 20, { size: 14, colour: '#8fa3b8', align: 'center' });
   });
+
+  // footer line, centred under the stats block: monospace 15 px, dim slate
+  ctx.save();
+  ctx.font = '15px ui-monospace, "Cascadia Mono", Consolas, monospace';
+  ctx.letterSpacing = '2px';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#788ca5';
+  ctx.fillText('SPACE — FLY AGAIN     R — NEW SECTOR', cx, 625);
+  ctx.restore();
+
   for (const b of buttons) button(ctx, b);
 }
 
