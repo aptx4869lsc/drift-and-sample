@@ -1,0 +1,442 @@
+// ui.js — every panel and every screen.
+//
+// This module owns the rest of the console (chart, agents panel with its
+// event feed, compass wedge, radio subtitle) and every screen: title with
+// key art behind a gradient scrim, menu, upgrade table, codex, pause, run
+// summary and credits. Every export is a stateless draw function over a
+// canvas context: nothing here keeps state, reads the DOM or mutates the
+// game. main.js owns which screen is up, the button rectangles (so it can
+// hit-test clicks against the same geometry ui.js draws) and calls in here
+// once per frame with whatever the screen needs.
+
+import { BODY_KINDS, KIND_IDS, UPGRADES, rgba, rngFromString } from 'core';
+import { makeSky, drawSky, drawBody, drawShip } from 'draw';
+
+function text(ctx, str, x, y, opts = {}) {
+  const {
+    size = 12, colour = '#9fb4cc', alpha = 1, spacing = 0,
+    align = 'left', bold = false
+  } = opts;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = colour;
+  ctx.textAlign = align;
+  ctx.font = `${bold ? '700 ' : ''}${size}px system-ui, sans-serif`;
+  if (spacing) ctx.letterSpacing = `${spacing}em`;
+  ctx.fillText(String(str).toUpperCase(), x, y);
+  ctx.restore();
+}
+
+function panel(ctx, x, y, w, h, accent = 'rgba(120,160,200,0.18)') {
+  ctx.fillStyle = 'rgba(8,14,24,0.55)';
+  ctx.beginPath();
+  const r = 8;
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
+function button(ctx, b) {
+  const { x, y, w, h, label, accent = '#63b8e8', dim = false } = b;
+  ctx.fillStyle = dim ? 'rgba(8,14,24,0.4)' : 'rgba(8,14,24,0.7)';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = dim ? 'rgba(120,160,200,0.12)' : accent;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  text(ctx, label, x + w / 2, y + h / 2 + 6, {
+    size: 15, colour: dim ? '#5d718c' : '#cfe3f2', align: 'center', bold: true
+  });
+}
+
+function wrap(ctx, str, maxChars) {
+  const words = String(str).split(' ');
+  const lines = [];
+  let line = '';
+  for (const word of words) {
+    if ((line + ' ' + word).trim().length > maxChars) {
+      lines.push(line.trim());
+      line = word;
+    } else {
+      line += ' ' + word;
+    }
+  }
+  if (line.trim()) lines.push(line.trim());
+  return lines;
+}
+
+// ---------------------------------------------------------------------------
+// In-game panels
+// ---------------------------------------------------------------------------
+
+// Top right: 230 x 150, sector aspect preserved. Dots for bodies, ring for
+// the ship, diamond for the relay, small square for a claim in the
+// claimant's colour.
+export function drawChart(ctx, game, x, y, w, h) {
+  panel(ctx, x, y, w, h);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  const sw = game.sector.size[0];
+  const sh = game.sector.size[1];
+  const scale = Math.min((w - 20) / sw, (h - 20) / sh);
+  const mw = sw * scale;
+  const mh = sh * scale;
+  const ox = x + (w - mw) / 2;
+  const oy = y + (h - mh) / 2;
+  ctx.save();
+  ctx.translate(ox, oy);
+  ctx.scale(scale, scale);
+
+  // sector frame
+  ctx.strokeStyle = 'rgba(120,160,200,0.2)';
+  ctx.lineWidth = 2 / scale;
+  ctx.strokeRect(0, 0, sw, sh);
+
+  // relay diamond
+  ctx.save();
+  ctx.translate(game.relay.x, game.relay.y);
+  ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = game.quotaMet ? 'rgba(99,184,232,0.9)' : 'rgba(99,184,232,0.6)';
+  ctx.fillRect(-26, -26, 52, 52);
+  ctx.restore();
+
+  // bodies
+  for (const b of game.bodies) {
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, Math.max(6, b.r * 0.5), 0, Math.PI * 2);
+    ctx.fillStyle = b.scanned ? 'rgba(111,211,154,0.9)' : rgba(b.def.base, 0.85);
+    ctx.fill();
+    if (b.claimedBy) {
+      ctx.fillStyle = b.claimedBy.colour;
+      ctx.fillRect(b.x - 14, b.y - 14, 28, 28);
+    }
+  }
+
+  // ship ring
+  ctx.beginPath();
+  ctx.arc(game.ship.x, game.ship.y, 18, 0, Math.PI * 2);
+  ctx.strokeStyle = '#cfe3f2';
+  ctx.lineWidth = 3 / scale;
+  ctx.stroke();
+  ctx.restore();
+  ctx.restore();
+
+  text(ctx, 'CHART', x + 12, y + 22, { size: 12, colour: '#9fb4cc', spacing: 0.12, bold: true });
+}
+
+// Below the chart: each rival as a colour chip, its name, its claimed
+// count, and a scrolling event feed of what it did.
+export function drawAgents(ctx, game, x, y, w, h) {
+  const rivals = game.battle.rivals;
+  const rowH = 44;
+  panel(ctx, x, y, w, h);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  text(ctx, 'AGENTS', x + 12, y + 22, { size: 12, colour: '#9fb4cc', spacing: 0.12, bold: true });
+
+  rivals.forEach((r, i) => {
+    const ry = y + 34 + i * rowH;
+    // colour chip
+    ctx.fillStyle = r.colour;
+    ctx.fillRect(x + 12, ry - 10, 8, 22);
+    text(ctx, r.name, x + 30, ry, { size: 13, colour: r.colour, bold: true });
+    text(ctx, `${r.claims.length} CLAIMED`, x + w - 12, ry, {
+      size: 12, colour: '#cfe3f2', align: 'right'
+    });
+    text(ctx, rivalActivity(r, game), x + 30, ry + 15, { size: 11, colour: '#5d718c' });
+    if (r.dead) {
+      const left = Math.max(0, Math.ceil(r.respawn));
+      text(ctx, `respawning in ${left}s`, x + w - 12, ry + 15, {
+        size: 11, colour: '#5d718c', align: 'right'
+      });
+    }
+  });
+
+  // event feed: its own block below the rows, 14 px spacing, four lines max,
+  // anchored to the bottom of the fixed-height panel
+  const feed = game.agentEvents.slice(-4);
+  const feedY = y + h - 4 * 14 - 12;
+  feed.forEach((ev, i) => {
+    const a = 0.45 + 0.4 * ((i + 1) / Math.max(1, feed.length));
+    ctx.fillStyle = ev.colour;
+    ctx.globalAlpha = a;
+    ctx.fillRect(x + 12, feedY + i * 14 - 4, 5, 5);
+    ctx.globalAlpha = 1;
+    text(ctx, ev.text, x + 24, feedY + i * 14, { size: 10, colour: '#8fa3b8', alpha: a });
+  });
+  ctx.restore();
+}
+
+function rivalActivity(r, game) {
+  if (r.dead) return '';
+  if (r.temperament === 'aggressive' && Math.hypot(game.ship.x - r.x, game.ship.y - r.y) < 650) {
+    return 'closing on you';
+  }
+  if (r.target) return `charting ${r.target.name}`;
+  return 'holding position';
+}
+
+// Above the ship: a wedge pointing at the relay with the distance, so the
+// route is always legible. Drawn in world space.
+export function drawCompass(ctx, game) {
+  const ship = game.ship;
+  const relay = game.relay;
+  const a = Math.atan2(relay.y - ship.y, relay.x - ship.x);
+  const d = Math.hypot(relay.x - ship.x, relay.y - ship.y) / 10;
+  const cx = ship.x;
+  const cy = ship.y - 40;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(a);
+  ctx.strokeStyle = 'rgba(99,184,232,0.8)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(18, 0);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(18, 0);
+  ctx.lineTo(11, -4);
+  ctx.lineTo(11, 4);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(99,184,232,0.8)';
+  ctx.fill();
+  ctx.restore();
+
+  const label = `RELAY ${d.toFixed(1)} KM`;
+  const lx = cx + 24;
+  const ly = cy - 26;
+  // 3 px dark backing so the label reads over stars
+  ctx.save();
+  ctx.font = '700 11px system-ui, sans-serif';
+  const tw = ctx.measureText(label.toUpperCase()).width;
+  ctx.fillStyle = 'rgba(4,6,12,0.8)';
+  ctx.fillRect(lx - tw / 2 - 3, ly - 11, tw + 6, 16);
+  ctx.restore();
+  text(ctx, label, lx, ly, {
+    size: 11, colour: '#9fb4cc', align: 'center', spacing: 0.1
+  });
+}
+
+// One line of radio chatter from whoever last did something to the player,
+// held three seconds, fading in and out.
+export function drawSubtitle(ctx, game, w, h) {
+  const sub = game.subtitle;
+  if (!sub) return;
+  const age = game.time - sub.t;
+  if (age > 3) return;
+  const a = age < 0.3 ? age / 0.3 : Math.max(0, 1 - (age - 2.4) / 0.6);
+  text(ctx, sub.text, w / 2, h - 150, {
+    size: 14, colour: sub.colour, alpha: Math.min(1, a), align: 'center'
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Screens
+// ---------------------------------------------------------------------------
+
+// Title: key art behind a gradient scrim. The art is the real renderers
+// handing a synthetic scene, so the title screen is the game's own shapes.
+export function drawTitle(ctx, w, h, game) {
+  const rng = rngFromString('title-art');
+  const sky = makeSky(rng, w, h);
+  drawSky(ctx, w, h, { x: 0, y: 0 }, sky, game.time);
+
+  const giant = {
+    id: 'title', kind: 'gas', def: BODY_KINDS.gas,
+    x: w * 0.74, y: h * 0.58, r: Math.min(w, h) * 0.26,
+    ring: true, moon: { angle: 1.2, dist: Math.min(w, h) * 0.26 * 1.9, r: Math.min(w, h) * 0.26 * 0.22 },
+    scanned: false, progress: 0, claimedBy: null, name: '', sample: '', blinkPh: 0
+  };
+  drawBody(ctx, giant, game.time);
+  const ship = {
+    x: w * 0.3, y: h * 0.62, vx: 40, vy: 0, angle: -0.15, thrusting: true
+  };
+  drawShip(ctx, ship, game.time, 1);
+
+  // scrim, heavier on the left where the type sits
+  const scrim = ctx.createLinearGradient(0, 0, w * 0.7, 0);
+  scrim.addColorStop(0, 'rgba(4,6,12,0.92)');
+  scrim.addColorStop(0.6, 'rgba(4,6,12,0.55)');
+  scrim.addColorStop(1, 'rgba(4,6,12,0.1)');
+  ctx.fillStyle = scrim;
+  ctx.fillRect(0, 0, w, h);
+
+  text(ctx, 'DRIFT & SAMPLE', 70, h * 0.34, { size: 64, colour: '#cfe3f2', spacing: 0.06, bold: true });
+  text(ctx, 'a survey cutter charts three collapsing sectors', 74, h * 0.34 + 44, {
+    size: 16, colour: '#9fb4cc', spacing: 0.08
+  });
+  text(ctx, 'fuel is the route · ice refills it · rivals claim what you drift past', 74, h * 0.34 + 70, {
+    size: 13, colour: '#5d718c', spacing: 0.06
+  });
+  text(ctx, 'PRESS ANY KEY', 74, h * 0.34 + 130, {
+    size: 18, colour: '#63b8e8', spacing: 0.16, bold: true
+  });
+}
+
+export function drawMenu(ctx, w, h, game, buttons) {
+  ctx.fillStyle = 'rgba(4,6,12,0.85)';
+  ctx.fillRect(0, 0, w, h);
+  text(ctx, 'SURVEY CONSOLE', w / 2, h * 0.22, {
+    size: 30, colour: '#cfe3f2', align: 'center', spacing: 0.14, bold: true
+  });
+  text(ctx, `samples logged: ${game.samples}`, w / 2, h * 0.22 + 34, {
+    size: 14, colour: '#63b8e8', align: 'center'
+  });
+  for (const b of buttons) button(ctx, b);
+}
+
+export function drawUpgrades(ctx, w, h, game, buttons) {
+  ctx.fillStyle = 'rgba(4,6,12,0.88)';
+  ctx.fillRect(0, 0, w, h);
+  text(ctx, 'SALVAGE LOCKER', 90, 70, { size: 26, colour: '#cfe3f2', spacing: 0.12, bold: true });
+  text(ctx, `samples: ${game.samples}`, w - 90, 70, {
+    size: 18, colour: '#63b8e8', align: 'right', bold: true
+  });
+
+  UPGRADES.forEach((up, i) => {
+    const y = 110 + i * 58;
+    const level = game.upgrades[up.id] || 0;
+    const maxed = level >= up.max;
+    const cost = maxed ? 0 : up.cost[level];
+    const afford = game.samples >= cost;
+
+    panel(ctx, 90, y, w - 180, 50, afford ? 'rgba(99,184,232,0.35)' : 'rgba(120,160,200,0.12)');
+    text(ctx, up.name, 108, y + 22, { size: 16, colour: '#cfe3f2', bold: true });
+    // level pips
+    for (let p = 0; p < up.max; p++) {
+      ctx.fillStyle = p < level ? '#63b8e8' : 'rgba(120,160,200,0.25)';
+      ctx.fillRect(108 + p * 14, y + 32, 10, 4);
+    }
+    text(ctx, maxed ? 'MAX' : `${cost} samples`, 108, y + 46, {
+      size: 11, colour: maxed ? '#6fd39a' : (afford ? '#9fb4cc' : '#5d718c')
+    });
+    const lines = wrap(ctx, up.blurb, Math.floor((w - 420) / 9));
+    lines.slice(0, 2).forEach((ln, li) => {
+      text(ctx, ln, 300, y + 22 + li * 15, { size: 12, colour: '#8fa3b8' });
+    });
+    text(ctx, String(i + 1).padStart(2, '0'), w - 108, y + 22, {
+      size: 16, colour: '#5d718c', align: 'right', bold: true
+    });
+  });
+  text(ctx, 'ESC BACK', 90, h - 40, { size: 13, colour: '#5d718c', spacing: 0.1 });
+  for (const b of buttons) button(ctx, b);
+}
+
+export function drawCodex(ctx, w, h, game) {
+  ctx.fillStyle = 'rgba(4,6,12,0.9)';
+  ctx.fillRect(0, 0, w, h);
+  text(ctx, 'BODY CODEX', 90, 66, { size: 26, colour: '#cfe3f2', spacing: 0.12, bold: true });
+  text(ctx, 'survey notes from the chart office', 90, 92, { size: 13, colour: '#5d718c', spacing: 0.08 });
+
+  KIND_IDS.forEach((kind, i) => {
+    const def = BODY_KINDS[kind];
+    const col = i % 2;
+    const row = Math.floor(i / 2);
+    const x = 90 + col * ((w - 220) / 2);
+    const y = 130 + row * 210;
+    panel(ctx, x, y, (w - 220) / 2 - 20, 190, rgba(def.glow, 0.4));
+    text(ctx, def.label, x + 20, y + 28, { size: 17, colour: def.glow, bold: true, spacing: 0.1 });
+    const lines = wrap(ctx, def.codex, 46);
+    lines.slice(0, 5).forEach((ln, li) => {
+      text(ctx, ln, x + 20, y + 54 + li * 17, { size: 12, colour: '#8fa3b8' });
+    });
+    const range = `${def.scanTime[0].toFixed(1)}–${def.scanTime[1].toFixed(1)}s scan · payout ${def.payout[0]}–${def.payout[1]} · radius ${def.radius[0]}–${def.radius[1]}`;
+    text(ctx, range, x + 20, y + 170, { size: 11, colour: '#5d718c' });
+  });
+  text(ctx, 'ESC BACK', 90, h - 40, { size: 13, colour: '#5d718c', spacing: 0.1 });
+}
+
+export function drawPause(ctx, w, h, buttons) {
+  ctx.fillStyle = 'rgba(4,6,12,0.7)';
+  ctx.fillRect(0, 0, w, h);
+  text(ctx, 'PAUSED', w / 2, h * 0.3, {
+    size: 34, colour: '#cfe3f2', align: 'center', spacing: 0.16, bold: true
+  });
+  for (const b of buttons) button(ctx, b);
+}
+
+export function drawSummary(ctx, w, h, game, buttons, final = false, opts = {}) {
+  const cardOnly = Boolean(opts.cardOnly);
+  if (!cardOnly) {
+    ctx.fillStyle = 'rgba(4,6,12,0.88)';
+    ctx.fillRect(0, 0, w, h);
+  }
+  const cx = w / 2;
+  const title = final ? 'RUN COMPLETE' : 'SECTOR COMPLETE';
+  const rows = [
+    ['CHARTED', `${game.chartedCount} / ${game.sector.quota} required`],
+    ['SAMPLES', String(game.samples)],
+    ['KILLS', String(game.ship.kills || 0)],
+    ['FUEL LEFT', String(Math.round(Math.max(0, game.ship.fuel)))]
+  ];
+
+  if (cardOnly) {
+    // a card over the staged world, not a full scrim
+    const cw = 560;
+    const ch = 400;
+    const x = cx - cw / 2;
+    const y = h * 0.5 - ch / 2;
+    panel(ctx, x, y, cw, ch, final ? 'rgba(111,211,154,0.5)' : 'rgba(99,184,232,0.4)');
+    text(ctx, title, cx, y + 54, {
+      size: 24, colour: final ? '#6fd39a' : '#cfe3f2', align: 'center', spacing: 0.12, bold: true
+    });
+    rows.forEach(([label, value], i) => {
+      const y = y0(y, i);
+      text(ctx, label, x + 60, y, { size: 17, colour: '#9fb4cc', spacing: 0.12, bold: true });
+      text(ctx, value, x + cw - 60, y, { size: 17, colour: '#cfe3f2', bold: true, align: 'right' });
+    });
+    const lines = wrap(ctx, game.sector.note || '', 40);
+    lines.slice(0, 2).forEach((ln, li) => {
+      text(ctx, ln, cx, y + ch - 96 + li * 20, { size: 13, colour: '#8fa3b8', align: 'center' });
+    });
+    return;
+  }
+
+  text(ctx, title, cx, h * 0.18, {
+    size: 30, colour: final ? '#6fd39a' : '#cfe3f2', align: 'center', spacing: 0.14, bold: true
+  });
+  rows.forEach(([label, value], i) => {
+    const y = h * 0.32 + i * 44;
+    text(ctx, label, cx - 200, y, { size: 18, colour: '#9fb4cc', spacing: 0.12, bold: true });
+    text(ctx, value, cx + 200, y, { size: 18, colour: '#cfe3f2', bold: true, align: 'right' });
+  });
+
+  const lines = wrap(ctx, game.sector.note || '', 52);
+  lines.slice(0, 2).forEach((ln, li) => {
+    text(ctx, ln, cx, h * 0.62 + li * 20, { size: 14, colour: '#8fa3b8', align: 'center' });
+  });
+  for (const b of buttons) button(ctx, b);
+}
+
+function y0(cardY, i) {
+  return cardY + 100 + i * 42;
+}
+
+export function drawCredits(ctx, w, h) {
+  ctx.fillStyle = 'rgba(4,6,12,0.92)';
+  ctx.fillRect(0, 0, w, h);
+  text(ctx, 'DRIFT & SAMPLE', w / 2, h * 0.3, {
+    size: 28, colour: '#cfe3f2', align: 'center', spacing: 0.12, bold: true
+  });
+  const lines = [
+    'design, code and art: the survey office',
+    'synthesised audio · no samples were harmed',
+    'fuel is the route. chart everything else.'
+  ];
+  lines.forEach((ln, i) => {
+    text(ctx, ln, w / 2, h * 0.42 + i * 26, { size: 14, colour: '#8fa3b8', align: 'center' });
+  });
+  text(ctx, 'ESC BACK', 90, h - 40, { size: 13, colour: '#5d718c', spacing: 0.1 });
+}

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drift &amp; Sample</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; background: #04060c; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "core": "./src/core.js",
+    "draw": "./src/draw.js",
+    "game": "./src/game.js",
+    "battle": "./src/battle.js",
+    "ui": "./src/ui.js",
+    "ui": "./src/ui.js",
+    "audio": "./src/audio.js",
+    "save": "./src/save.js",
+    "main": "./src/main.js"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
