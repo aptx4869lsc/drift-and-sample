@@ -76,17 +76,22 @@ export function makeSky(rng, w, h) {
 }
 
 export function drawSky(ctx, w, h, cam, sky, time) {
-  // 1. base
+  // 1. base — near black at the top, deep blue toward the bottom
   const base = ctx.createLinearGradient(0, 0, 0, h);
   base.addColorStop(0, '#04060c');
-  base.addColorStop(0.5, '#0a1020');
-  base.addColorStop(1, '#05070d');
+  base.addColorStop(0.45, '#0c1830');
+  base.addColorStop(1, '#081226');
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, w, h);
 
-  // 2. nebula wash, additive
+  // 2. nebula wash, additive: one faint warm wash upper left, the seeded ones after
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
+  const warm = ctx.createRadialGradient(w * 0.18, h * 0.14, 20, w * 0.18, h * 0.14, w * 0.42);
+  warm.addColorStop(0, 'rgba(210,130,70,0.04)');
+  warm.addColorStop(1, 'rgba(210,130,70,0)');
+  ctx.fillStyle = warm;
+  ctx.fillRect(0, 0, w, h);
   for (const n of sky.nebula) {
     const g = ctx.createRadialGradient(n.x, n.y, n.r * 0.08, n.x, n.y, n.r);
     g.addColorStop(0, `rgba(${n.colour[0]},${n.colour[1]},${n.colour[2]},${n.colour[3]})`);
@@ -96,6 +101,17 @@ export function drawSky(ctx, w, h, cam, sky, time) {
     ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
     ctx.fill();
   }
+  ctx.restore();
+
+  // a brighter star glow at the top left
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const glow = ctx.createRadialGradient(w * 0.12, h * 0.08, 4, w * 0.12, h * 0.08, 320);
+  glow.addColorStop(0, 'rgba(170,205,255,0.12)');
+  glow.addColorStop(0.4, 'rgba(140,175,235,0.05)');
+  glow.addColorStop(1, 'rgba(140,175,235,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, w * 0.5, h * 0.4);
   ctx.restore();
 
   // 3. stars, three parallax layers
@@ -164,7 +180,7 @@ export function drawBody(ctx, body, time) {
   drawSurface(ctx, body, time);
 
   // 4. terminator — rocks read flat, so their contrast is twelve percent
-  const termAlpha = (body.kind === 'rock' || body.kind === 'ice') ? 0.12 : 0.55;
+  const termAlpha = (body.kind === 'rock' || body.kind === 'ice') ? 0.30 : 0.55;
   const term = ctx.createLinearGradient(lx, ly, 2 * cx - lx, 2 * cy - ly);
   term.addColorStop(0, 'rgba(0,0,0,0)');
   term.addColorStop(0.4, 'rgba(0,0,0,0)');
@@ -252,7 +268,7 @@ export function drawBody(ctx, body, time) {
     status = `SURVEYING ${Math.round(body.progress * 100)}%`;
     statusColour = '#cfe3f2';
   }
-  if (status) {
+  if (status && !body.panelStatus) {
     const statusY = claimAbove ? cy - r - 34 : cy + r + 18;
     text(ctx, status, cx, statusY, { size: 11, colour: statusColour, spacing: 0.08, align: 'center' });
   }
@@ -282,14 +298,14 @@ function drawSurface(ctx, body, time) {
     ctx.ellipse(cx - r * 0.2, cy + r * 0.25, r * 0.12, r * 0.075, 0, 0, Math.PI * 2);
     ctx.fill();
   } else if (body.kind === 'rock') {
-    // four latitude bands, 3 to 6 percent lighter
+    // four latitude bands, clearly visible
     for (let i = 0; i < 4; i++) {
       const by = cy + (i - 1.5) * r * 0.42;
-      ctx.fillStyle = `rgba(255,255,255,${0.03 + i * 0.01})`;
+      ctx.fillStyle = `rgba(255,255,255,${0.05 + i * 0.012})`;
       ctx.fillRect(cx - r, by - r * 0.12, r * 2, r * 0.24);
     }
     // darker polar cap at the top
-    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.fillStyle = 'rgba(0,0,0,0.38)';
     ctx.beginPath();
     ctx.ellipse(cx, cy - r * 0.78, r * 0.42, r * 0.26, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -310,14 +326,14 @@ function drawSurface(ctx, body, time) {
       ctx.stroke();
     }
   } else if (body.kind === 'ice') {
-    // four latitude bands, 3 to 6 percent lighter
+    // four latitude bands, clearly visible
     for (let i = 0; i < 4; i++) {
       const by = cy + (i - 1.5) * r * 0.42;
-      ctx.fillStyle = `rgba(255,255,255,${0.03 + i * 0.01})`;
+      ctx.fillStyle = `rgba(255,255,255,${0.05 + i * 0.012})`;
       ctx.fillRect(cx - r, by - r * 0.12, r * 2, r * 0.24);
     }
     // darker polar cap at the top
-    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.fillStyle = 'rgba(0,0,0,0.38)';
     ctx.beginPath();
     ctx.ellipse(cx, cy - r * 0.78, r * 0.42, r * 0.26, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -647,20 +663,17 @@ export function drawSurveyLog(ctx, game) {
   const lineH = 24;
   const y0 = h - 20 - lines.length * lineH;
   const x = 20;
-  const width = 500;
 
-  // soft gradient scrim so the text never collides with a planet
-  const scrimTop = Math.max(0, y0 - 26);
-  const scrim = ctx.createLinearGradient(0, scrimTop, 0, h);
-  scrim.addColorStop(0, 'rgba(4,6,12,0)');
-  scrim.addColorStop(1, 'rgba(4,6,12,0.6)');
-  ctx.fillStyle = scrim;
-  ctx.fillRect(0, scrimTop, width + 40, h - scrimTop);
-
+  // no panel, no rectangle: the lines read straight on space with a soft
+  // shadow only, so nothing ever looks like a broken scrim
   const n = lines.length;
   lines.forEach((line, i) => {
     const alpha = n > 1 ? 0.55 + 0.30 * (i / (n - 1)) : 0.85;
+    ctx.save();
+    ctx.shadowColor = 'rgba(4,6,12,0.9)';
+    ctx.shadowBlur = 8;
     text(ctx, line.text, x, y0 + 17 + i * lineH, { size: 17, colour: '#cfe3f2', alpha });
+    ctx.restore();
   });
 }
 

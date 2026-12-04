@@ -13,7 +13,7 @@ import { Game } from 'game';
 import * as ui from 'ui';
 import { Audio } from 'audio';
 import { loadSave, saveProgress } from 'save';
-import { UPGRADES } from 'core';
+import { UPGRADES, SECTOR_WORDS } from 'core';
 
 const canvas = document.querySelector('canvas');
 const ctx = canvas.getContext('2d');
@@ -229,9 +229,10 @@ function summaryButtons(w, h, game) {
 function frame(t) {
   const dt = Math.min(0.05, Math.max(0.001, (t - lastTime) / 1000 || 0.016));
   lastTime = t;
-  game.time += dt;
 
   if (STAGED) {
+    // a staged shot freezes game.time: the banner, its shockwave and the
+    // hitstop stay on the frame instead of expiring while it is drawn
     drawStaged();
   } else {
     update(dt);
@@ -343,6 +344,15 @@ function drawConsolePanels() {
   ctx.scale(cam.zoom, cam.zoom);
   ui.drawCompass(ctx, game);
   ctx.restore();
+  // the relay label in screen space: staged frames park it clear of every
+  // body at (700,250); live play floats it above the ship
+  const shipSx = w / 2 + (game.ship.x - cam.x) * cam.zoom;
+  const shipSy = h / 2 + (game.ship.y - cam.y) * cam.zoom;
+  ui.drawRelayLabel(
+    ctx, game,
+    STAGED ? 700 : shipSx + 24,
+    STAGED ? 250 : shipSy - 66
+  );
   ui.drawSubtitle(ctx, game, w, h);
 }
 
@@ -383,6 +393,8 @@ function drawStaged() {
     buttons = [];
     game.draw(ctx);
     drawConsolePanels();
+    // the sector chart fills the left of the frame
+    ui.drawSectorPanel(ctx, game, 20, 190, 560, 430);
     return;
   }
   if (shot === 'combat') {
@@ -483,23 +495,33 @@ function stageCover(g) {
 }
 
 function stagePlay(g) {
-  // ringed planet left, ship right of it, one scan at 62%
+  // UNDERTOW clear of the sector chart panel (x 20-580, y 190-620)
   const planet = g.bodies.find((b) => b.kind === 'gas') || g.bodies[0];
-  planet.x = 480; planet.y = 470; planet.r = 100; planet.ring = true;
+  planet.x = 1150; planet.y = 300; planet.r = 150; planet.ring = true;
   planet.progress = 0.62;
+  planet.panelStatus = true; // its SURVEYING label lives inside the chart panel
+  planet.moon = {
+    // parked clear of the ship (ship screen ~800,450; old moon ~782,470)
+    angle: Math.atan2(650 - planet.y, 922 - planet.x),
+    dist: Math.hypot(922 - planet.x, 650 - planet.y),
+    r: 150 * 0.22
+  };
 
-  g.ship.x = 660; g.ship.y = 500; g.ship.angle = Math.PI;
+  g.ship.x = 1000; g.ship.y = 510; g.ship.angle = Math.PI;
   g.ship.vx = 0; g.ship.vy = 0;
   g.ship.fuel = 68; g.ship.hull = 100;
   g.ship.thrusting = false;
   g.ship.kills = 0;
 
-  // three bodies in frame, no combat
+  // six bodies in frame, clear of the chart panel (x 20-580, y 190-620)
   const others = g.bodies.filter((b) => b !== planet);
-  const a = others.find((b) => b.kind === 'rock'); if (a) { a.x = 380; a.y = 760; a.r = 28; }
-  const b = others.find((b) => b.kind === 'ember'); if (b) { b.x = 980; b.y = 260; b.r = 50; }
+  const a = others.find((b) => b.kind === 'rock'); if (a) { a.x = 1250; a.y = 770; a.r = 30; }
+  const b = others.find((b) => b.kind === 'ember'); if (b) { b.x = 1330; b.y = 230; b.r = 55; }
+  const c = others.find((b) => b.kind === 'ice'); if (c) { c.x = 900; c.y = 800; c.r = 36; }
+  const d = others.find((b) => b.kind === 'oasis'); if (d) { d.x = 1250; d.y = 560; d.r = 50; }
+  const e = others.find((b) => b.kind === 'wreck'); if (e) { e.x = 950; e.y = 220; e.r = 40; }
   g.bodies.forEach((bd, i) => {
-    if ([planet, a, b].includes(bd)) return;
+    if ([planet, a, b, c, d, e].includes(bd)) return;
     bd.x = 2600 + i * 200;
     bd.y = 200 + (i * 173) % 600;
   });
@@ -511,7 +533,7 @@ function stagePlay(g) {
     { text: 'scooped ice · +33 fuel', t: 0 }
   ];
   g.agentEvents = [];
-  g.snap(700, 500);
+  g.snap(1000, 510);
 }
 
 function stageCombat(g) {
@@ -531,15 +553,32 @@ function stageCombat(g) {
     { id: 'd1', x: 830, y: 700, vx: 0, vy: 0, angle: 2.4, hp: 2, fireCd: 0.5, dead: false },
     { id: 'd2', x: 1300, y: 300, vx: 0, vy: 0, angle: 3.6, hp: 1, fireCd: 0.9, dead: false }
   ];
-  // RUSTWELL fills the empty upper-left quadrant, companion moon beside it
-  const rustwell = g.bodies.find((b) => b.kind === 'rock') || g.bodies[3];
+  // one RUSTWELL only: the naturally-named body becomes it, any duplicate is
+  // renamed so the name never appears twice in the frame
+  let rustwell = g.bodies.find((b) => b.name === 'Rustwell');
+  if (!rustwell) rustwell = g.bodies.find((b) => b.kind === 'rock') || g.bodies[3];
+  const spare = SECTOR_WORDS['quiet-shelf'].find((w) => !g.bodies.some((b) => b.name === w && b !== rustwell));
+  g.bodies.forEach((b) => {
+    if (b !== rustwell && b.name === 'Rustwell') b.name = spare || 'HALFWAY';
+  });
   if (rustwell) {
     rustwell.name = 'RUSTWELL';
-    rustwell.x = 330; rustwell.y = 300; rustwell.r = 70;
+    rustwell.x = 258; rustwell.y = 480; rustwell.r = 70;
+    rustwell.labelBelow = true;
     rustwell.scanned = false;
     rustwell.claimedBy = null;
     rustwell.progress = 0;
-    rustwell.moon = { angle: 0.8, dist: 70 * 1.9, r: 70 * 0.22 };
+    rustwell.moon = { angle: 0.9, dist: 70 * 1.5, r: 70 * 0.22 };
+  }
+  // the green LONG SHOAL body clear of the AGENTS panel, label below it
+  const green = g.bodies.find((b) => b.kind === 'oasis');
+  if (green) {
+    green.x = 1060; green.y = 745; green.r = 60;
+    green.labelBelow = true;
+    green.moon = { angle: 1.9, dist: 60 * 1.9, r: 60 * 0.22 };
+    green.scanned = false;
+    green.claimedBy = null;
+    green.progress = 0;
   }
   // the chain fires: hitstop glow behind the banner
   g.hitStop = 0.2;
@@ -560,8 +599,14 @@ function stageCombat(g) {
     claimed.claimedBy = rivals[0];
     claimed.scanned = false;
   }
+  // every other body parked outside the frame
+  g.bodies.forEach((b, i) => {
+    if ([rustwell, claimed, green].includes(b)) return;
+    b.x = 2500 + (i % 5) * 240;
+    b.y = 150 + ((i * 137) % 620);
+  });
   // the chain banner and its shockwave
-  g.battle.banner = { text: '×3 CHAIN / HULLS CLEARED', t: g.time, colour: '#e8665a' };
+  g.battle.banner = { text: '×3 CHAIN / HULLS CLEARED', t: g.time - 0.5, colour: '#e8665a' };
   g.battle.shockwaves = [{ x: 1150, y: 620, t: 0.25 }];
   g.battle.kills = [g.time - 1, g.time - 0.5, g.time];
   g.log = [

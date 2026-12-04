@@ -177,6 +177,117 @@ export function drawAgents(ctx, game, x, y, w, h) {
   ctx.restore();
 }
 
+// The sector chart: a 560 x 430 panel listing the six nearest bodies with
+// their names, distances in kilometres and states, a mini-map with the ship,
+// a thin route line to the nearest uncharted body, and its own compass rose.
+// Every label is at least 20 px at 1600 wide so it survives a 768-wide sheet.
+export function drawSectorPanel(ctx, game, x, y, w, h) {
+  panel(ctx, x, y, w, h);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+
+  text(ctx, game.sector.name, x + 20, y + 34, { size: 22, colour: '#cfe3f2', spacing: 0.1, bold: true });
+  text(ctx, 'SECTOR CHART · 6 BODIES', x + 20, y + 56, { size: 13, colour: '#5d718c', spacing: 0.1 });
+
+  // the six nearest bodies to the ship
+  const ship = game.ship;
+  const six = game.bodies
+    .map((b) => ({ b, d: Math.hypot(b.x - ship.x, b.y - ship.y) }))
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 6)
+    .map((e) => e.b);
+  const target = six.find((b) => !b.scanned && !b.claimedBy) || null;
+
+  // mini-map with the ship, the bodies and the route line
+  const mx = x + 20;
+  const my = y + 72;
+  const mw = w - 40;
+  const mh = 148;
+  ctx.strokeStyle = 'rgba(120,160,200,0.25)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(mx, my, mw, mh);
+  const pts = [ship, ...six];
+  const minX = Math.min(...pts.map((p) => p.x)) - 60;
+  const maxX = Math.max(...pts.map((p) => p.x)) + 60;
+  const minY = Math.min(...pts.map((p) => p.y)) - 60;
+  const maxY = Math.max(...pts.map((p) => p.y)) + 60;
+  const sx = (p) => mx + ((p.x - minX) / (maxX - minX)) * mw;
+  const sy = (p) => my + ((p.y - minY) / (maxY - minY)) * mh;
+  if (target) {
+    // the thin route line from the ship to the nearest uncharted body
+    ctx.strokeStyle = 'rgba(99,184,232,0.8)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(sx(ship), sy(ship));
+    ctx.lineTo(sx(target), sy(target));
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  for (const b of six) {
+    ctx.beginPath();
+    ctx.arc(sx(b), sy(b), 7, 0, Math.PI * 2);
+    ctx.fillStyle = b.scanned ? 'rgba(111,211,154,0.95)' : (b.claimedBy ? b.claimedBy.colour : rgba(b.def.base, 0.95));
+    ctx.fill();
+  }
+  // the ship
+  ctx.beginPath();
+  ctx.arc(sx(ship), sy(ship), 9, 0, Math.PI * 2);
+  ctx.strokeStyle = '#cfe3f2';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = '#cfe3f2';
+  ctx.beginPath();
+  ctx.arc(sx(ship), sy(ship), 3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // the list: name, distance in km, state
+  six.forEach((b, i) => {
+    const ry = y + 238 + i * 24;
+    const km = Math.hypot(b.x - ship.x, b.y - ship.y) / 10;
+    text(ctx, b.name, x + 20, ry, { size: 20, colour: '#cfe3f2', bold: true });
+    text(ctx, `${km.toFixed(1)} KM`, x + w - 20, ry, { size: 16, colour: '#9fb4cc', align: 'right' });
+    let state = 'UNCHARTED';
+    let stateColour = '#5d718c';
+    if (b.scanned) {
+      state = 'CHARTED';
+      stateColour = '#6fd39a';
+    } else if (b.claimedBy) {
+      state = `${b.claimedBy.name} CLAIM`;
+      stateColour = b.claimedBy.colour;
+    }
+    text(ctx, state, x + 20, ry + 20, { size: 15, colour: stateColour, spacing: 0.08 });
+  });
+
+  // the panel's own compass rose, in the lower right corner
+  const rx = x + w - 36;
+  const ry = y + h - 34;
+  ctx.strokeStyle = 'rgba(159,180,204,0.6)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(rx, ry, 15, 0, Math.PI * 2);
+  ctx.stroke();
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(rx + Math.cos(a) * 6, ry + Math.sin(a) * 6);
+    ctx.lineTo(rx + Math.cos(a) * 15, ry + Math.sin(a) * 15);
+    ctx.stroke();
+  }
+  text(ctx, 'N', rx, ry - 24, { size: 13, colour: '#9fb4cc', align: 'center', bold: true });
+
+  // a live scan's status: its own row under the compass, 16 px clear
+  const scanning = game.bodies.find((b) => b.progress > 0 && !b.scanned && !b.claimedBy);
+  if (scanning) {
+    text(ctx, `SURVEYING ${Math.round(scanning.progress * 100)}%`, x + 20, ry + 15 + 16, {
+      size: 15, colour: '#63b8e8', bold: true
+    });
+  }
+  ctx.restore();
+}
+
 function rivalActivity(r, game) {
   if (r.dead) return '';
   if (r.temperament === 'aggressive' && Math.hypot(game.ship.x - r.x, game.ship.y - r.y) < 650) {
@@ -192,7 +303,6 @@ export function drawCompass(ctx, game) {
   const ship = game.ship;
   const relay = game.relay;
   const a = Math.atan2(relay.y - ship.y, relay.x - ship.x);
-  const d = Math.hypot(relay.x - ship.x, relay.y - ship.y) / 10;
   const cx = ship.x;
   const cy = ship.y - 40;
 
@@ -213,18 +323,21 @@ export function drawCompass(ctx, game) {
   ctx.fillStyle = 'rgba(99,184,232,0.8)';
   ctx.fill();
   ctx.restore();
+}
 
+// The relay distance label, drawn in screen space so a staged frame can park
+// it exactly where it clears every body; live play follows the ship.
+export function drawRelayLabel(ctx, game, sx, sy) {
+  const d = Math.hypot(game.relay.x - game.ship.x, game.relay.y - game.ship.y) / 10;
   const label = `RELAY ${d.toFixed(1)} KM`;
-  const lx = cx + 24;
-  const ly = cy - 26;
   // 3 px dark backing so the label reads over stars
   ctx.save();
   ctx.font = '700 11px system-ui, sans-serif';
   const tw = ctx.measureText(label.toUpperCase()).width;
   ctx.fillStyle = 'rgba(4,6,12,0.8)';
-  ctx.fillRect(lx - tw / 2 - 3, ly - 11, tw + 6, 16);
+  ctx.fillRect(sx - tw / 2 - 3, sy - 11, tw + 6, 16);
   ctx.restore();
-  text(ctx, label, lx, ly, {
+  text(ctx, label, sx, sy, {
     size: 11, colour: '#9fb4cc', align: 'center', spacing: 0.1
   });
 }

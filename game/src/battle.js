@@ -486,26 +486,26 @@ export class Battle {
       const age = this.game.time - this.banner.t;
       const a = age < 0.2 ? age / 0.2 : Math.max(0, 1 - (age - 0.4) / 1.4);
       const colour = this.banner.colour;
+      // the shockwave ring behind the banner, within 160 px of its centre
+      for (let ring = 0; ring < 3; ring++) {
+        const tr = Math.max(0, age - ring * 0.12);
+        const rad = 30 + tr * 130;
+        const ra = Math.max(0, 1 - tr / 1.1);
+        ctx.strokeStyle = `rgba(232,102,90,${ra * 0.7})`;
+        ctx.lineWidth = 3 - ring;
+        ctx.beginPath();
+        ctx.arc(740, 190, rad, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.save();
       ctx.globalAlpha = Math.min(1, a);
-      ctx.translate(w / 2, h * 0.3);
-      // hitstop glow behind the banner, exactly as the chain fires it
-      if (this.game.hitStop > 0) {
-        const glow = ctx.createRadialGradient(0, 0, 10, 0, 0, 280);
-        glow.addColorStop(0, `rgba(255,140,80,${0.30 * Math.min(1, this.game.hitStop / 0.2)})`);
-        glow.addColorStop(1, 'rgba(255,140,80,0)');
-        ctx.fillStyle = glow;
-        ctx.fillRect(-280, -160, 560, 320);
-      }
-      const parts = this.banner.text.split(' / ');
+      ctx.translate(740, 190);
       ctx.fillStyle = colour;
       ctx.shadowBlur = 24;
       ctx.shadowColor = colour;
       ctx.textAlign = 'center';
-      ctx.font = '700 44px system-ui, sans-serif';
-      ctx.fillText(parts[0], 0, -10);
-      ctx.font = '700 28px system-ui, sans-serif';
-      ctx.fillText(parts[1] || '', 0, 24);
+      ctx.font = '700 40px system-ui, sans-serif';
+      ctx.fillText(this.banner.text, 0, 0);
       ctx.restore();
     }
   }
