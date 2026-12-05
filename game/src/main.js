@@ -385,14 +385,8 @@ function drawStaged() {
   const h = canvas.height;
   if (shot === 'cover') {
     buttons = [];
-    game.draw(ctx);
-    // full-frame scrim over the world: planets, ships and world labels read
-    // as a dimmed backdrop; the HUD cards and the title sit above it
-    ui.drawCoverScrim(ctx, w, h);
-    ui.drawChart(ctx, game, 1560 - 230, 20, 230, 150);
-    ui.drawAgents(ctx, game, 1560 - 240, 214, 240, 300);
-    // the title lockup: cover only, never in a live run
-    ui.drawCoverLockup(ctx, w, h, performance.now() / 1000);
+    // the cover is a flat tactical survey chart — no world render
+    ui.drawCoverChart(ctx, w, h);
     return;
   }
   if (shot === 'play') {

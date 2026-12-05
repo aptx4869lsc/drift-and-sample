@@ -369,6 +369,315 @@ export function drawCoverLockup(ctx, w, h, timeSec) {
   ctx.restore();
 }
 
+// The cover: a flat tactical survey chart for the quiet shelf — pure
+// layout, lines, dots and type. No shaded discs, no gradients, no glow.
+// Coordinates are 1280x720; the render scales 1.25.
+export function drawCoverChart(ctx, w, h) {
+  const S = 1.25; // 1280 -> 1600
+  const px = (v) => v * S;
+  const K = (hex, a) => {
+    const n = parseInt(hex.slice(1), 16);
+    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+  };
+
+  // background
+  ctx.fillStyle = '#05080f';
+  ctx.fillRect(0, 0, w, h);
+
+  // two soft nebula washes, overlapping radial gradients
+  const neb1 = ctx.createRadialGradient(px(300), px(220), 10, px(300), px(220), px(420));
+  neb1.addColorStop(0, 'rgba(42,74,122,0.92)');
+  neb1.addColorStop(1, 'rgba(42,74,122,0)');
+  ctx.fillStyle = neb1;
+  ctx.fillRect(0, 0, w, h);
+  const neb2 = ctx.createRadialGradient(px(980), px(560), 10, px(980), px(560), px(380));
+  neb2.addColorStop(0, 'rgba(74,47,106,0.72)');
+  neb2.addColorStop(1, 'rgba(74,47,106,0)');
+  ctx.fillStyle = neb2;
+  ctx.fillRect(0, 0, w, h);
+
+  // faint grid every 80 px
+  ctx.strokeStyle = K('#1a2740', 0.07);
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let gx = px(80); gx < w; gx += px(80)) {
+    ctx.moveTo(gx, 0);
+    ctx.lineTo(gx, h);
+  }
+  for (let gy = px(80); gy < h; gy += px(80)) {
+    ctx.moveTo(0, gy);
+    ctx.lineTo(w, gy);
+  }
+  ctx.stroke();
+
+  // tick marks along the frame edge
+  ctx.strokeStyle = K('#7d8ea6', 0.30);
+  ctx.beginPath();
+  for (let tx = px(80); tx < w; tx += px(80)) {
+    ctx.moveTo(tx, 0);
+    ctx.lineTo(tx, px(8));
+    ctx.moveTo(tx, h);
+    ctx.lineTo(tx, h - px(8));
+  }
+  for (let ty = px(80); ty < h; ty += px(80)) {
+    ctx.moveTo(0, ty);
+    ctx.lineTo(px(8), ty);
+    ctx.moveTo(w, ty);
+    ctx.lineTo(w - px(8), ty);
+  }
+  ctx.stroke();
+
+  // soft vignette at 0.25
+  const vg = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.hypot(w, h) / 2);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.25)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, w, h);
+
+  // title lockup, top left
+  ctx.save();
+  ctx.textAlign = 'left';
+  ctx.font = '700 34px ui-monospace, "Cascadia Mono", Consolas, monospace';
+  ctx.letterSpacing = '0.14em';
+  ctx.fillStyle = '#eaf2ff';
+  ctx.fillText('DRIFT & SAMPLE', px(56), px(44));
+  ctx.font = '13px ui-monospace, "Cascadia Mono", Consolas, monospace';
+  ctx.letterSpacing = '0.06em';
+  ctx.fillStyle = '#7d8ea6';
+  ctx.fillText('a survey run through the quiet shelf', px(58), px(92));
+  ctx.restore();
+
+  // chart field frame
+  const fx = px(56);
+  const fy = px(150);
+  const fw = px(1180 - 56);
+  const fh = px(640 - 150);
+  ctx.strokeStyle = K('#7d8ea6', 0.35);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(fx, fy, fw, fh);
+
+  // starfield: 150 stars clustered toward the chart field, 8 with rings
+  const rng = rngFromString('cover-stars');
+  const stars = [];
+  for (let i = 0; i < 150; i++) {
+    // clustered toward the chart field, with a tail across the frame
+    const t = Math.pow(rng(), 0.7);
+    const nx = fx + rng() * fw * (0.2 + 0.8 * t) + (rng() - 0.5) * px(120);
+    const ny = fy + rng() * fh * (0.2 + 0.8 * t) + (rng() - 0.5) * px(90);
+    const nr = 1 + rng() * 4;
+    const na = 0.25 + rng() * 0.65;
+    stars.push({ x: nx, y: ny, r: nr, a: na, ring: rng() < 0.053 });
+  }
+  stars.forEach((s) => {
+    ctx.fillStyle = K('#e8f2ff', s.a);
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r * S, 0, Math.PI * 2);
+    ctx.fill();
+    if (s.ring) {
+      ctx.strokeStyle = K('#e8f2ff', Math.min(0.9, s.a + 0.15));
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, (s.r + 3) * S, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  });
+
+  // the flat two-tone planet, lower-left: r 42 at (176,486)
+  const plx = px(176);
+  const ply = px(486);
+  const plr = px(42);
+  ctx.fillStyle = '#2c3c55';
+  ctx.beginPath();
+  ctx.arc(plx, ply, plr, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(plx, ply, plr, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = '#93aac8';
+  ctx.beginPath();
+  ctx.arc(plx - plr * 0.55, ply, plr * 1.05, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // top-right gets type, not art
+  ctx.save();
+  ctx.textAlign = 'left';
+  ctx.font = '11px ui-monospace, "Cascadia Mono", Consolas, monospace';
+  ctx.letterSpacing = '0.08em';
+  ctx.fillStyle = '#5f7590';
+  ctx.fillText('SECTOR 07 ﾷ QUIET SHELF', px(980), px(196));
+  ctx.letterSpacing = '0em';
+  ctx.strokeStyle = '#1b2a3d';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(px(980), px(212));
+  ctx.lineTo(px(980) + px(220), px(212));
+  ctx.stroke();
+  ctx.restore();
+
+  // six waypoints threaded left to right; labels flip off any circle
+  const wps = [
+    [250, 258, 'SALT HALO'],
+    [430, 520, 'BRINE CORE'],
+    [700, 300, 'NINE FATHOMS'],
+    [884, 480, 'CINDER BRIGHT'],
+    [1048, 580, 'QUIET SHELF'],
+    [1150, 198, 'RELAY']
+  ];
+  const circles = [
+    { x: plx, y: ply, r: plr },
+    ...stars.map((s) => ({ x: s.x, y: s.y, r: (s.r + (s.ring ? 3 : 0)) * S }))
+  ];
+  const collisions = [];
+  ctx.font = '13.5px ui-monospace, "Cascadia Mono", Consolas, monospace';
+  ctx.textAlign = 'left';
+  const labelPlacements = [];
+  wps.forEach(([x, y, label]) => {
+    const wx = px(x);
+    const wy = px(y);
+    ctx.strokeStyle = '#8fe8d4';
+    ctx.lineWidth = 2.5 * S;
+    ctx.beginPath();
+    ctx.arc(wx, wy, px(7), 0, Math.PI * 2);
+    ctx.stroke();
+    // candidate label sides, right first
+    const cands = [
+      [wx + px(14), wy + px(4)],
+      [wx - px(14) - measureW(ctx, label), wy + px(4)],
+      [wx, wy - px(16)],
+      [wx, wy + px(20)]
+    ];
+    let placed = null;
+    for (const [lx, ly] of cands) {
+      const lw = measureW(ctx, label);
+      const box = { x0: lx, x1: lx + lw, y0: ly - px(13.5), y1: ly + px(4) };
+      const hit = circles.some((c) => rectCircle(box, c));
+      if (!hit) {
+      placed = [lx, ly];
+      break;
+      }
+    }
+    if (!placed) {
+      placed = cands[0];
+      collisions.push(label);
+    }
+    labelPlacements.push({ label, x: placed[0], y: placed[1] });
+  });
+  labelPlacements.forEach(({ label, x, y }) => {
+    ctx.fillStyle = '#a8bcd4';
+    ctx.fillText(label, x, y);
+  });
+
+  // route: visited segments (first four) solid mint; the last two dashed amber
+  ctx.lineWidth = 2.5 * S;
+  ctx.beginPath();
+  wps.forEach(([x, y], i) => {
+    if (i > 3) return;
+    const wx = px(x);
+    const wy = px(y);
+    if (i === 0) ctx.moveTo(wx, wy);
+    else ctx.lineTo(wx, wy);
+  });
+  ctx.strokeStyle = K('#6fe0c8', 0.7);
+  ctx.stroke();
+  ctx.setLineDash([px(7), px(7)]);
+  ctx.strokeStyle = K('#e8b04b', 0.85);
+  ctx.beginPath();
+  ctx.moveTo(px(700), px(300));
+  ctx.lineTo(px(884), px(480));
+  ctx.lineTo(px(1048), px(580));
+  ctx.lineTo(px(1150), px(198));
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // ship marker on the QUIET SHELF -> RELAY leg at (1096,400)
+  const sx = px(1096);
+  const sy = px(400);
+  const sa = Math.atan2(px(198) - sy, px(1150) - sx);
+  ctx.save();
+  ctx.translate(sx, sy);
+  ctx.rotate(sa);
+  ctx.fillStyle = '#eaf2ff';
+  ctx.beginPath();
+  ctx.moveTo(px(8), 0);
+  ctx.lineTo(-px(8), -px(6));
+  ctx.lineTo(-px(8), px(6));
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = K('#eaf2ff', 0.6);
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([px(5), px(5)]);
+  ctx.beginPath();
+  ctx.moveTo(px(8), 0);
+  ctx.lineTo(px(38), 0);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+  // VEGA-9 beneath, 6 px clear of the dashes
+  ctx.fillStyle = '#a8bcd4';
+  ctx.font = '12px ui-monospace, "Cascadia Mono", Consolas, monospace';
+  ctx.fillText('VEGA-9', sx - px(18), sy + px(24));
+
+  // log lines, bottom-left above the strip
+  ctx.fillStyle = '#b0c2d8';
+  ctx.font = '13px ui-monospace, "Cascadia Mono", Consolas, monospace';
+  ctx.fillText('ORION-3 CHARTED NINE FATHOMS', px(56), px(596));
+  ctx.fillText('SCOOPED ICE · +32 FUEL', px(56), px(620));
+
+  // status strip along the bottom
+  const stripY = px(660);
+  const stripH = px(40);
+  ctx.fillStyle = 'rgba(10,16,28,0.55)';
+  ctx.fillRect(0, stripY, w, stripH);
+  ctx.strokeStyle = '#1b2a3d';
+  ctx.lineWidth = 1;
+  const cells = [
+    ['FUEL', '78'],
+    ['HULL', '92'],
+    ['SAMPLES', '214'],
+    ['SCORE', '1,240'],
+    ['CHARTED', '5/6']
+  ];
+  const cellW = w / cells.length;
+  cells.forEach(([label, value], i) => {
+    if (i > 0) {
+      ctx.beginPath();
+      ctx.moveTo(cellW * i, stripY);
+      ctx.lineTo(cellW * i, stripY + stripH);
+      ctx.stroke();
+    }
+    const cx0 = cellW * i + px(20);
+    ctx.textAlign = 'left';
+    ctx.font = '11px ui-monospace, "Cascadia Mono", Consolas, monospace';
+    ctx.fillStyle = '#8fa3ba';
+    ctx.fillText(label, cx0, stripY + px(15));
+    ctx.font = '700 16px ui-monospace, "Cascadia Mono", Consolas, monospace';
+    ctx.fillStyle = '#eaf2ff';
+    ctx.fillText(value, cx0, stripY + px(31));
+  });
+  if (collisions.length) console.log('cover label collisions:', collisions.join(', '));
+}
+
+// label width helper (letter-spacing aware)
+function measureW(ctx, str) {
+  ctx.save();
+  const prev = ctx.letterSpacing;
+  ctx.letterSpacing = '0.06em';
+  const w0 = ctx.measureText(str).width;
+  ctx.restore();
+  return w0 * 1.06;
+}
+
+// box-circle intersection test for label placement
+function rectCircle(box, c) {
+  const nx = Math.max(box.x0, Math.min(c.x, box.x1));
+  const ny = Math.max(box.y0, Math.min(c.y, box.y1));
+  const dx = c.x - nx;
+  const dy = c.y - ny;
+  return dx * dx + dy * dy <= c.r * c.r;
+}
+
 function rivalActivity(r, game) {
   if (r.dead) return '';
   if (r.temperament === 'aggressive' && Math.hypot(game.ship.x - r.x, game.ship.y - r.y) < 650) {
