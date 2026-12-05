@@ -50,9 +50,9 @@ function text(ctx, str, x, y, opts = {}) {
 
 export function makeSky(rng, w, h) {
   const layerDefs = [
-    { n: 260, speed: 0.15, rMin: 0.5, rMax: 0.9, alpha: 0.30, twinkle: false },
-    { n: 140, speed: 0.35, rMin: 0.8, rMax: 1.3, alpha: 0.55, twinkle: false },
-    { n: 70, speed: 0.60, rMin: 1.2, rMax: 1.9, alpha: 0.85, twinkle: true }
+    { n: 260, speed: 0.15, rMin: 0.5, rMax: 0.9, alpha: 0.44, twinkle: false },
+    { n: 140, speed: 0.35, rMin: 0.8, rMax: 1.3, alpha: 0.68, twinkle: false },
+    { n: 70, speed: 0.60, rMin: 1.2, rMax: 1.9, alpha: 0.96, twinkle: true }
   ];
   const layers = layerDefs.map((def) => ({
     ...def,
@@ -66,11 +66,11 @@ export function makeSky(rng, w, h) {
     }))
   }));
   const nebula = [
-    { x: rng.range(0.15, 0.85) * w, y: rng.range(0.1, 0.9) * h, r: rng.range(900, 1400), colour: [58, 92, 152, 0.10] },
-    { x: rng.range(0.1, 0.9) * w, y: rng.range(0.15, 0.85) * h, r: rng.range(900, 1400), colour: [128, 64, 148, 0.07] },
-    { x: rng.range(0.2, 0.8) * w, y: rng.range(0.2, 0.8) * h, r: rng.range(900, 1400), colour: [40, 120, 120, 0.06] },
-    { x: rng.range(0, 1) * w, y: rng.range(0, 1) * h, r: 500, colour: [58, 92, 152, 0.05] },
-    { x: rng.range(0, 1) * w, y: rng.range(0, 1) * h, r: 500, colour: [128, 64, 148, 0.05] }
+    { x: rng.range(0.15, 0.85) * w, y: rng.range(0.1, 0.9) * h, r: rng.range(900, 1400), colour: [58, 92, 152, 0.17] },
+    { x: rng.range(0.1, 0.9) * w, y: rng.range(0.15, 0.85) * h, r: rng.range(900, 1400), colour: [128, 64, 148, 0.12] },
+    { x: rng.range(0.2, 0.8) * w, y: rng.range(0.2, 0.8) * h, r: rng.range(900, 1400), colour: [40, 120, 120, 0.10] },
+    { x: rng.range(0, 1) * w, y: rng.range(0, 1) * h, r: 500, colour: [58, 92, 152, 0.09] },
+    { x: rng.range(0, 1) * w, y: rng.range(0, 1) * h, r: 500, colour: [128, 64, 148, 0.09] }
   ];
   return { layers, nebula };
 }
@@ -78,9 +78,9 @@ export function makeSky(rng, w, h) {
 export function drawSky(ctx, w, h, cam, sky, time) {
   // 1. base — near black at the top, deep blue toward the bottom
   const base = ctx.createLinearGradient(0, 0, 0, h);
-  base.addColorStop(0, '#04060c');
-  base.addColorStop(0.45, '#0c1830');
-  base.addColorStop(1, '#081226');
+  base.addColorStop(0, '#0a1020');
+  base.addColorStop(0.45, '#12203c');
+  base.addColorStop(1, '#0e1a34');
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, w, h);
 
@@ -176,11 +176,11 @@ export function drawBody(ctx, body, time) {
     disc.addColorStop(0, '#d6dce8');
     disc.addColorStop(0.45, '#97a6c4');
     disc.addColorStop(0.80, '#5d6a85');
-    disc.addColorStop(1, '#606e7e');
+    disc.addColorStop(1, '#78829c');
   } else {
-    disc.addColorStop(0, lighten(def.base, 0.35));
-    disc.addColorStop(0.45, def.base);
-    disc.addColorStop(0.80, darken(def.base, 0.25));
+    disc.addColorStop(0, lighten(def.base, 0.58));
+    disc.addColorStop(0.45, lighten(def.base, 0.14));
+    disc.addColorStop(0.80, darken(def.base, 0.18));
     disc.addColorStop(1, darken(def.base, 0.55));
   }
   ctx.fillStyle = disc;
@@ -190,7 +190,7 @@ export function drawBody(ctx, body, time) {
   drawSurface(ctx, body, time);
 
   // 4. terminator — rocks read flat, so their contrast is twelve percent
-  const termAlpha = (body.kind === 'rock' || body.kind === 'ice') ? 0.30 : 0.55;
+  const termAlpha = (body.kind === 'rock' || body.kind === 'ice') ? 0.30 : 0.64;
   const term = ctx.createLinearGradient(lx, ly, 2 * cx - lx, 2 * cy - ly);
   term.addColorStop(0, 'rgba(0,0,0,0)');
   term.addColorStop(0.4, 'rgba(0,0,0,0)');
@@ -205,8 +205,8 @@ export function drawBody(ctx, body, time) {
   const lightAng = Math.atan2(ly - cy, lx - cx);
   ctx.save();
   ctx.shadowBlur = 10;
-  ctx.shadowColor = body.kind === 'gas' ? 'rgba(226,238,255,0.55)' : 'rgba(190,225,255,0.85)';
-  ctx.strokeStyle = body.kind === 'gas' ? 'rgba(226,238,255,0.55)' : 'rgba(190,225,255,0.85)';
+  ctx.shadowColor = body.kind === 'gas' ? 'rgba(232,242,255,0.75)' : 'rgba(200,232,255,0.98)';
+  ctx.strokeStyle = body.kind === 'gas' ? 'rgba(232,242,255,0.75)' : 'rgba(200,232,255,0.98)';
   ctx.lineWidth = body.kind === 'gas' ? 2 : 2.5;
   ctx.beginPath();
   ctx.arc(cx, cy, r - 1, lightAng - Math.PI / 3, lightAng + Math.PI / 3);
@@ -223,12 +223,12 @@ export function drawBody(ctx, body, time) {
   }
 
   // 6. atmosphere
-  const atmo = ctx.createRadialGradient(cx, cy, r, cx, cy, r * 1.28);
-  atmo.addColorStop(0, rgba(def.base, 0.20));
+  const atmo = ctx.createRadialGradient(cx, cy, r, cx, cy, r * 1.34);
+  atmo.addColorStop(0, rgba(def.base, 0.30));
   atmo.addColorStop(1, rgba(def.base, 0));
   ctx.fillStyle = atmo;
   ctx.beginPath();
-  ctx.arc(cx, cy, r * 1.28, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r * 1.34, 0, Math.PI * 2);
   ctx.fill();
 
   // 7. ring — one continuous ellipse, clipped outside the disc
@@ -266,7 +266,7 @@ export function drawBody(ctx, body, time) {
   // clears the HUD panel. The cover silences every world label.
   if (!body.silent) {
     const labelY = body.labelBelow ? cy + r + 18 : cy - r - 16;
-    text(ctx, body.name, cx, labelY, { size: 13, colour: '#cfe3f2', spacing: 0.12, align: 'center' });
+    text(ctx, body.name, cx, labelY, { size: 14, colour: '#cfe3f2', spacing: 0.12, align: 'center' });
   }
   let status = '';
   let statusColour = '#9fb4cc';
@@ -602,10 +602,10 @@ export function drawStatusCard(ctx, game) {
   const stats = game.stats;
 
   ctx.save();
-  ctx.fillStyle = 'rgba(8,14,24,0.55)';
+  ctx.fillStyle = 'rgba(10,17,30,0.70)';
   rr(ctx, x, y, w, h, 8);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(120,160,200,0.18)';
+  ctx.strokeStyle = 'rgba(130,175,215,0.30)';
   ctx.lineWidth = 1;
   ctx.stroke();
   ctx.restore();
@@ -660,11 +660,11 @@ export function drawSurveyLog(ctx, game) {
   // shadow only, so nothing ever looks like a broken scrim
   const n = lines.length;
   lines.forEach((line, i) => {
-    const alpha = n > 1 ? 0.55 + 0.30 * (i / (n - 1)) : 0.85;
+    const alpha = n > 1 ? 0.68 + 0.30 * (i / (n - 1)) : 0.85;
     ctx.save();
     ctx.shadowColor = 'rgba(4,6,12,0.9)';
     ctx.shadowBlur = 8;
-    text(ctx, line.text, x, y0 + 17 + i * lineH, { size: 17, colour: '#cfe3f2', alpha });
+    text(ctx, line.text, x, y0 + 17 + i * lineH, { size: 18, colour: '#cfe3f2', alpha });
     ctx.restore();
   });
 }

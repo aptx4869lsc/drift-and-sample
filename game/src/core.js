@@ -87,7 +87,7 @@ export const BODY_KINDS = {
   gas: {
     id: 'gas',
     label: 'Gas Giant',
-    base: '#a8b7d6',
+    base: '#b6c5e2',
     glow: '#96c8ff',
     radius: [92, 148],
     scanTime: [6.0, 8.0],
@@ -98,7 +98,7 @@ export const BODY_KINDS = {
   rock: {
     id: 'rock',
     label: 'Rock',
-    base: '#7d7468',
+    base: '#8f8578',
     glow: '#d8cbb8',
     radius: [22, 40],
     scanTime: [1.6, 2.4],
@@ -109,7 +109,7 @@ export const BODY_KINDS = {
   ice: {
     id: 'ice',
     label: 'Ice',
-    base: '#dfe9f2',
+    base: '#e6eef7',
     glow: '#9fd4ff',
     radius: [26, 44],
     scanTime: [2.2, 3.2],
@@ -120,7 +120,7 @@ export const BODY_KINDS = {
   ember: {
     id: 'ember',
     label: 'Ember',
-    base: '#3a2a26',
+    base: '#6d4232',
     glow: '#ff9050',
     radius: [40, 64],
     scanTime: [3.4, 4.6],
@@ -131,7 +131,7 @@ export const BODY_KINDS = {
   oasis: {
     id: 'oasis',
     label: 'Oasis',
-    base: '#4f7d5a',
+    base: '#5f9470',
     glow: '#7fe0a0',
     radius: [46, 66],
     scanTime: [4.5, 6.0],
@@ -142,7 +142,7 @@ export const BODY_KINDS = {
   wreck: {
     id: 'wreck',
     label: 'Wreck',
-    base: '#5a5f6a',
+    base: '#6f7480',
     glow: '#8fa3b8',
     radius: [30, 52],
     scanTime: [2.6, 3.6],
