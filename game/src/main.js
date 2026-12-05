@@ -671,21 +671,23 @@ if (STAGED) {
     const oasis = game.bodies.find((b) => b.kind === 'oasis');
     if (oasis) { oasis.x = 1650; oasis.y = 1350; oasis.r = 52; }
     const wreck = game.bodies.find((b) => b.kind === 'wreck');
-    if (wreck) { wreck.x = 1350; wreck.y = 600; wreck.r = 44; wreck.claimedBy = game.battle.rivals[0]; }
+    if (wreck) { wreck.x = 1900; wreck.y = 880; wreck.r = 44; wreck.claimedBy = game.battle.rivals[0]; }
     // Hush staged clear of the footer line and every neighbouring label
     const hush = game.bodies.find((b) => b.name === 'Hush');
     if (hush) { hush.x = 1900; hush.y = 1500; hush.labelBelow = true; }
     game.bodies.forEach((b, i) => {
       if (i < 8 && b !== wreck) b.scanned = true;
     });
-    game.relay.x = 1500; game.relay.y = 950;
-    game.ship.x = 1650; game.ship.y = 950;
+    game.relay.x = 1950; game.relay.y = 1140;
+    game.ship.x = 1630; game.ship.y = 1260;
     game.ship.angle = 2.6;
     game.ship.fuel = 34; game.ship.hull = 88;
     game.ship.kills = 6;
     game.samples = 486;
     game.delivered = true;
-    if (game.battle.rivals[0]) { game.battle.rivals[0].x = 1900; game.battle.rivals[0].y = 1100; }
+    if (game.battle.rivals[0]) { game.battle.rivals[0].x = 2600; game.battle.rivals[0].y = 1600; }
+    if (game.battle.rivals[1]) { game.battle.rivals[1].x = 2500; game.battle.rivals[1].y = 300; }
+    if (game.battle.rivals[2]) { game.battle.rivals[2].x = 2900; game.battle.rivals[2].y = 1200; }
     // the lower-right corner: a clearly intentional distant giant, its fill
     // at 0.35 so it reads as depth rather than a smudge
     if (giant) giant.dim = true;
