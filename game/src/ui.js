@@ -386,18 +386,18 @@ export function drawCoverChart(ctx, w, h) {
 
   // two soft nebula washes, overlapping radial gradients
   const neb1 = ctx.createRadialGradient(px(300), px(220), 10, px(300), px(220), px(420));
-  neb1.addColorStop(0, 'rgba(42,74,122,0.92)');
+  neb1.addColorStop(0, 'rgba(42,74,122,1.0)');
   neb1.addColorStop(1, 'rgba(42,74,122,0)');
   ctx.fillStyle = neb1;
   ctx.fillRect(0, 0, w, h);
   const neb2 = ctx.createRadialGradient(px(980), px(560), 10, px(980), px(560), px(380));
-  neb2.addColorStop(0, 'rgba(74,47,106,0.72)');
+  neb2.addColorStop(0, 'rgba(74,47,106,0.85)');
   neb2.addColorStop(1, 'rgba(74,47,106,0)');
   ctx.fillStyle = neb2;
   ctx.fillRect(0, 0, w, h);
 
   // faint grid every 80 px
-  ctx.strokeStyle = K('#1a2740', 0.07);
+  ctx.strokeStyle = K('#1a2740', 0.13);
   ctx.lineWidth = 1;
   ctx.beginPath();
   for (let gx = px(80); gx < w; gx += px(80)) {
@@ -445,7 +445,35 @@ export function drawCoverChart(ctx, w, h) {
   ctx.letterSpacing = '0.06em';
   ctx.fillStyle = '#7d8ea6';
   ctx.fillText('a survey run through the quiet shelf', px(58), px(92));
+  // 2 px mint rule under the subtitle (shortened so the banner clears it)
+  ctx.letterSpacing = '0em';
+  ctx.strokeStyle = K('#6fe0c8', 0.55);
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(px(58), px(112));
+  ctx.lineTo(px(58) + px(220), px(112));
+  ctx.stroke();
   ctx.restore();
+
+  // event banner, top centre-left: a scan-complete notice over the chart
+  const bnX = px(470);
+  const bnY = px(118);
+  const bnW = px(360);
+  const bnH = px(46);
+  ctx.fillStyle = 'rgba(10,18,32,0.88)';
+  ctx.fillRect(bnX, bnY, bnW, bnH);
+  ctx.strokeStyle = '#24384f';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(bnX, bnY, bnW, bnH);
+  ctx.fillStyle = '#6fe0c8';
+  ctx.fillRect(bnX, bnY, px(3), bnH);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#eaf2ff';
+  ctx.font = '700 13px ui-monospace, "Cascadia Mono", Consolas, monospace';
+  ctx.fillText('SCAN COMPLETE ﾷ NINE FATHOMS', bnX + px(14), bnY + px(19));
+  ctx.fillStyle = '#7d8ea6';
+  ctx.font = '11px ui-monospace, "Cascadia Mono", Consolas, monospace';
+  ctx.fillText('SAMPLE LOGGED ﾷ SCORE 1,240', bnX + px(14), bnY + px(35));
 
   // chart field frame
   const fx = px(56);
@@ -456,17 +484,17 @@ export function drawCoverChart(ctx, w, h) {
   ctx.lineWidth = 1;
   ctx.strokeRect(fx, fy, fw, fh);
 
-  // starfield: 150 stars clustered toward the chart field, 8 with rings
+  // starfield: 260 stars clustered toward the chart field, 8 with rings
   const rng = rngFromString('cover-stars');
   const stars = [];
-  for (let i = 0; i < 150; i++) {
+  for (let i = 0; i < 260; i++) {
     // clustered toward the chart field, with a tail across the frame
     const t = Math.pow(rng(), 0.7);
     const nx = fx + rng() * fw * (0.2 + 0.8 * t) + (rng() - 0.5) * px(120);
     const ny = fy + rng() * fh * (0.2 + 0.8 * t) + (rng() - 0.5) * px(90);
     const nr = 1 + rng() * 4;
-    const na = 0.25 + rng() * 0.65;
-    stars.push({ x: nx, y: ny, r: nr, a: na, ring: rng() < 0.053 });
+    const na = 0.35 + rng() * 0.65;
+    stars.push({ x: nx, y: ny, r: nr, a: na, ring: rng() < 0.031 });
   }
   stars.forEach((s) => {
     ctx.fillStyle = K('#e8f2ff', s.a);
@@ -490,15 +518,21 @@ export function drawCoverChart(ctx, w, h) {
   ctx.beginPath();
   ctx.arc(plx, ply, plr, 0, Math.PI * 2);
   ctx.fill();
+  // lit crescent on its left, plus a 1 px rim so it separates from the sky
   ctx.save();
   ctx.beginPath();
   ctx.arc(plx, ply, plr, 0, Math.PI * 2);
   ctx.clip();
-  ctx.fillStyle = '#93aac8';
+  ctx.fillStyle = '#a8bfdb';
   ctx.beginPath();
   ctx.arc(plx - plr * 0.55, ply, plr * 1.05, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+  ctx.strokeStyle = 'rgba(207,224,245,0.5)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(plx, ply, plr, 0, Math.PI * 2);
+  ctx.stroke();
 
   // top-right gets type, not art
   ctx.save();
@@ -516,6 +550,22 @@ export function drawCoverChart(ctx, w, h) {
   ctx.stroke();
   ctx.restore();
 
+  // scan pulse at NINE FATHOMS: three concentric mint circles under the ring,
+  // drawn before the waypoints so the ring and label sit on top of it
+  const pulseX = px(700);
+  const pulseY = px(300);
+  ctx.save();
+  ctx.lineWidth = 2 * S;
+  ctx.strokeStyle = K('#6fe0c8', 0.25);
+  ctx.beginPath(); ctx.arc(pulseX, pulseY, px(34), 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = K('#6fe0c8', 0.45);
+  ctx.beginPath(); ctx.arc(pulseX, pulseY, px(24), 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = K('#6fe0c8', 0.75);
+  ctx.beginPath(); ctx.arc(pulseX, pulseY, px(14), 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = K('#6fe0c8', 0.8);
+  ctx.beginPath(); ctx.arc(pulseX, pulseY, px(6), 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+
   // six waypoints threaded left to right; labels flip off any circle
   const wps = [
     [250, 258, 'SALT HALO'],
@@ -527,31 +577,31 @@ export function drawCoverChart(ctx, w, h) {
   ];
   const circles = [
     { x: plx, y: ply, r: plr },
-    ...stars.map((s) => ({ x: s.x, y: s.y, r: (s.r + (s.ring ? 3 : 0)) * S }))
+    ...stars.map((s) => ({ x: s.x, y: s.y, r: (s.r + (s.ring ? 3 : 0)) * S + px(2) }))
   ];
   const collisions = [];
-  ctx.font = '13.5px ui-monospace, "Cascadia Mono", Consolas, monospace';
+  ctx.font = '700 15px ui-monospace, "Cascadia Mono", Consolas, monospace';
   ctx.textAlign = 'left';
   const labelPlacements = [];
   wps.forEach(([x, y, label]) => {
     const wx = px(x);
     const wy = px(y);
     ctx.strokeStyle = '#8fe8d4';
-    ctx.lineWidth = 2.5 * S;
+    ctx.lineWidth = 3 * S;
     ctx.beginPath();
     ctx.arc(wx, wy, px(7), 0, Math.PI * 2);
     ctx.stroke();
-    // candidate label sides, right first
+    // candidate label sides, right first, each at least 10 px clear
+    const lw = measureW(ctx, label);
     const cands = [
-      [wx + px(14), wy + px(4)],
-      [wx - px(14) - measureW(ctx, label), wy + px(4)],
-      [wx, wy - px(16)],
-      [wx, wy + px(20)]
+      [wx + px(17), wy + px(5)],
+      [wx - px(17) - lw, wy + px(5)],
+      [wx, wy - px(18)],
+      [wx, wy + px(24)]
     ];
     let placed = null;
     for (const [lx, ly] of cands) {
-      const lw = measureW(ctx, label);
-      const box = { x0: lx, x1: lx + lw, y0: ly - px(13.5), y1: ly + px(4) };
+      const box = { x0: lx - px(2), x1: lx + lw + px(2), y0: ly - px(15), y1: ly + px(5) };
       const hit = circles.some((c) => rectCircle(box, c));
       if (!hit) {
       placed = [lx, ly];
@@ -565,8 +615,13 @@ export function drawCoverChart(ctx, w, h) {
     labelPlacements.push({ label, x: placed[0], y: placed[1] });
   });
   labelPlacements.forEach(({ label, x, y }) => {
-    ctx.fillStyle = '#a8bcd4';
+    // 3 px dark shadow so the label never sits on a star
+    ctx.save();
+    ctx.shadowColor = 'rgba(5,8,15,0.9)';
+    ctx.shadowBlur = 3;
+    ctx.fillStyle = '#dbe8f8';
     ctx.fillText(label, x, y);
+    ctx.restore();
   });
 
   // route: visited segments (first four) solid mint; the last two dashed amber
@@ -591,33 +646,54 @@ export function drawCoverChart(ctx, w, h) {
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // ship marker on the QUIET SHELF -> RELAY leg at (1096,400)
-  const sx = px(1096);
+  // ship marker on the QUIET SHELF -> RELAY leg at (1090,400): a flat swept
+  // dart with a three-segment engine trail behind it
+  const sx = px(1090);
   const sy = px(400);
   const sa = Math.atan2(px(198) - sy, px(1150) - sx);
   ctx.save();
   ctx.translate(sx, sy);
   ctx.rotate(sa);
-  ctx.fillStyle = '#eaf2ff';
+  // three-segment trail, total 46 px, tapering back
+  ctx.fillStyle = K('#6fe0c8', 0.14);
+  ctx.beginPath(); ctx.moveTo(-15, -2); ctx.lineTo(-38, -0.5); ctx.lineTo(-38, 0.5); ctx.lineTo(-15, 2); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = K('#6fe0c8', 0.30);
+  ctx.beginPath(); ctx.moveTo(-13, -3.5); ctx.lineTo(-31, -1); ctx.lineTo(-31, 1); ctx.lineTo(-13, 3.5); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = K('#6fe0c8', 0.55);
+  ctx.beginPath(); ctx.moveTo(-11, -5); ctx.lineTo(-24, -1.6); ctx.lineTo(-24, 1.6); ctx.lineTo(-11, 5); ctx.closePath(); ctx.fill();
+  // swept dart body, 30 px, pointing up-right along the leg
+  ctx.fillStyle = '#f4f9ff';
+  ctx.strokeStyle = '#0b1220';
+  ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(px(8), 0);
-  ctx.lineTo(-px(8), -px(6));
-  ctx.lineTo(-px(8), px(6));
+  ctx.moveTo(15, 0);
+  ctx.lineTo(-8, -6);
+  ctx.lineTo(-4, 0);
+  ctx.lineTo(-8, 6);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = K('#eaf2ff', 0.6);
-  ctx.lineWidth = 1.5;
-  ctx.setLineDash([px(5), px(5)]);
-  ctx.beginPath();
-  ctx.moveTo(px(8), 0);
-  ctx.lineTo(px(38), 0);
   ctx.stroke();
-  ctx.setLineDash([]);
+  // two small wing fins
+  ctx.fillStyle = '#d8e6f5';
+  ctx.beginPath(); ctx.moveTo(2, -4); ctx.lineTo(-6, -11); ctx.lineTo(-7, -4); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(2, 4); ctx.lineTo(-6, 11); ctx.lineTo(-7, 4); ctx.closePath(); ctx.fill();
   ctx.restore();
-  // VEGA-9 beneath, 6 px clear of the dashes
-  ctx.fillStyle = '#a8bcd4';
+  // VEGA-9 beneath, 8 px clear of the trail
+  ctx.save();
+  ctx.shadowColor = 'rgba(5,8,15,0.9)';
+  ctx.shadowBlur = 3;
+  ctx.fillStyle = '#dbe8f8';
   ctx.font = '12px ui-monospace, "Cascadia Mono", Consolas, monospace';
-  ctx.fillText('VEGA-9', sx - px(18), sy + px(24));
+  ctx.fillText('VEGA-9', sx - px(20), sy + px(30));
+  ctx.restore();
+
+  // floating collect text at (742,268)
+  ctx.fillStyle = '#6fe0c8';
+  ctx.font = '700 14px ui-monospace, "Cascadia Mono", Consolas, monospace';
+  ctx.fillText('+32 FUEL', px(742), px(268));
+  ctx.fillStyle = '#8fa3ba';
+  ctx.font = '11px ui-monospace, "Cascadia Mono", Consolas, monospace';
+  ctx.fillText('+1 SAMPLE', px(742), px(288));
 
   // log lines, bottom-left above the strip
   ctx.fillStyle = '#b0c2d8';
@@ -628,8 +704,14 @@ export function drawCoverChart(ctx, w, h) {
   // status strip along the bottom
   const stripY = px(660);
   const stripH = px(40);
-  ctx.fillStyle = 'rgba(10,16,28,0.55)';
+  ctx.fillStyle = 'rgba(10,18,32,0.9)';
   ctx.fillRect(0, stripY, w, stripH);
+  ctx.strokeStyle = '#24384f';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, stripY);
+  ctx.lineTo(w, stripY);
+  ctx.stroke();
   ctx.strokeStyle = '#1b2a3d';
   ctx.lineWidth = 1;
   const cells = [
@@ -652,8 +734,8 @@ export function drawCoverChart(ctx, w, h) {
     ctx.font = '11px ui-monospace, "Cascadia Mono", Consolas, monospace';
     ctx.fillStyle = '#8fa3ba';
     ctx.fillText(label, cx0, stripY + px(15));
-    ctx.font = '700 16px ui-monospace, "Cascadia Mono", Consolas, monospace';
-    ctx.fillStyle = '#eaf2ff';
+    ctx.font = '700 18px ui-monospace, "Cascadia Mono", Consolas, monospace';
+    ctx.fillStyle = '#f2f8ff';
     ctx.fillText(value, cx0, stripY + px(31));
   });
   if (collisions.length) console.log('cover label collisions:', collisions.join(', '));
