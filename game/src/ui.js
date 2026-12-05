@@ -457,9 +457,9 @@ export function drawCoverChart(ctx, w, h) {
 
   // event banner, top centre-left: a scan-complete notice over the chart
   const bnX = px(470);
-  const bnY = px(118);
+  const bnY = px(96);
   const bnW = px(360);
-  const bnH = px(46);
+  const bnH = px(44);
   ctx.fillStyle = 'rgba(10,18,32,0.88)';
   ctx.fillRect(bnX, bnY, bnW, bnH);
   ctx.strokeStyle = '#24384f';
@@ -470,10 +470,10 @@ export function drawCoverChart(ctx, w, h) {
   ctx.textAlign = 'left';
   ctx.fillStyle = '#eaf2ff';
   ctx.font = '700 13px ui-monospace, "Cascadia Mono", Consolas, monospace';
-  ctx.fillText('SCAN COMPLETE ﾷ NINE FATHOMS', bnX + px(14), bnY + px(19));
+  ctx.fillText('SCAN COMPLETE · NINE FATHOMS', bnX + px(14), bnY + px(18));
   ctx.fillStyle = '#7d8ea6';
   ctx.font = '11px ui-monospace, "Cascadia Mono", Consolas, monospace';
-  ctx.fillText('SAMPLE LOGGED ﾷ SCORE 1,240', bnX + px(14), bnY + px(35));
+  ctx.fillText('SAMPLE LOGGED · SCORE 1,240', bnX + px(14), bnY + px(33));
 
   // chart field frame
   const fx = px(56);
@@ -540,7 +540,7 @@ export function drawCoverChart(ctx, w, h) {
   ctx.font = '11px ui-monospace, "Cascadia Mono", Consolas, monospace';
   ctx.letterSpacing = '0.08em';
   ctx.fillStyle = '#5f7590';
-  ctx.fillText('SECTOR 07 ﾷ QUIET SHELF', px(980), px(196));
+  ctx.fillText('SECTOR 07 · QUIET SHELF', px(980), px(196));
   ctx.letterSpacing = '0em';
   ctx.strokeStyle = '#1b2a3d';
   ctx.lineWidth = 1;
