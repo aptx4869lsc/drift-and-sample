@@ -224,7 +224,7 @@ export function drawSectorPanel(ctx, game, x, y, w, h) {
 
   // the list: name, distance in km, state — rows start at y 330, pitch 26
   six.forEach((b, i) => {
-    const ry = 330 + i * 26;
+    const ry = 330 + i * 32;
     const km = Math.hypot(b.x - ship.x, b.y - ship.y) / 10;
     text(ctx, b.name, x + 20, ry, { size: 16, colour: '#cfe3f2', bold: true });
     text(ctx, `${km.toFixed(1)} KM`, x + w - 20, ry, { size: 13, colour: '#9fb4cc', align: 'right' });
@@ -237,7 +237,7 @@ export function drawSectorPanel(ctx, game, x, y, w, h) {
       state = `${b.claimedBy.name} CLAIM`;
       stateColour = b.claimedBy.colour;
     }
-    text(ctx, state, x + 20, ry + 16, { size: 11, colour: stateColour, spacing: 0.08 });
+    text(ctx, state, x + 20, ry + 15, { size: 11, colour: stateColour, spacing: 0.08 });
   });
 
   // the panel's own compass rose, top-right inset
@@ -909,7 +909,7 @@ export function drawEndSummary(ctx, w, h, game, buttons, final = false, opts = {
 
 // the end-summary rows: one consistent set across combat and end
 function endRows(game, final) {
-  const sites = (game.bodies || []).length || 1;
+  const sites = game.sites || (game.bodies || []).length || 10;
   const score = game.score || game.samples || 0;
   return [
     ['CHARTED', `${game.chartedCount || 0}/${sites}`],

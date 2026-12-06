@@ -394,7 +394,7 @@ function drawStaged() {
     game.draw(ctx);
     drawConsolePanels();
     // the sector chart fills the left of the frame
-    ui.drawSectorPanel(ctx, game, 20, 252, 560, 268);
+    ui.drawSectorPanel(ctx, game, 20, 252, 560, 292);
     return;
   }
   if (shot === 'combat') {
@@ -680,11 +680,15 @@ if (STAGED) {
     // Hush staged clear of the footer line and every neighbouring label
     const hush = game.bodies.find((b) => b.name === 'Hush');
     if (hush) { hush.x = 1900; hush.y = 1500; hush.labelBelow = true; }
-    // charted 9 of 10: nine bodies charted by the end frame
+    // charted 9 of 10: scan the first nine bodies that are not the wreck
     game.sites = 10;
-    game.bodies.forEach((b, i) => {
-      if (i < 9 && b !== wreck) b.scanned = true;
-    });
+    let scanned = 0;
+    for (const b of game.bodies) {
+      if (scanned >= 9) break;
+      if (b === wreck) continue;
+      b.scanned = true;
+      scanned += 1;
+    }
     // no body, ring or label inside the summary safe band (screen x 560..1000,
     // y 140..340 = world x 1260..1700, y 690..890): park bodies around the
     // edges, outside the band, so the frame keeps its colour
