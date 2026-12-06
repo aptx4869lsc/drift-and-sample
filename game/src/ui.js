@@ -180,17 +180,72 @@ export function drawAgents(ctx, game, x, y, w, h) {
   });
 
   // event feed: its own block below the rows, 14 px spacing, four lines max,
-  // anchored under the last row
+  // anchored under the last row — wrapped in a clip so the log rows can
+  // never spill past the panel's bottom edge
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x + 1, y + 1, w - 2, h - 2);
+  ctx.clip();
   const feed = game.agentEvents.slice(-4);
   const feedY = y + 34 + rivals.length * 65 + 8;
   feed.forEach((ev, i) => {
+    const rowY = feedY + i * 14;
+    if (rowY > y + h - 8) return; // stop early: nothing is ever half-cut
     const a = 0.45 + 0.4 * ((i + 1) / Math.max(1, feed.length));
     ctx.fillStyle = ev.colour;
     ctx.globalAlpha = a;
-    ctx.fillRect(x + 12, feedY + i * 14 - 4, 5, 5);
+    ctx.fillRect(x + 12, rowY - 4, 5, 5);
     ctx.globalAlpha = 1;
-    text(ctx, ev.text, x + 24, feedY + i * 14, { size: 10, colour: '#8fa3b8', alpha: a });
+    text(ctx, ev.text, x + 24, rowY, { size: 10, colour: '#8fa3b8', alpha: a });
   });
+  ctx.restore();
+  ctx.restore();
+}
+
+// The SURVEY LOCK panel: the priced leg to the scan target, honestly
+// computed from the same numbers the flight flies with. Uses the existing
+// panel() and text() helpers so it matches every other panel.
+export function drawSurveyLock(ctx, game, x, y, w, h) {
+  panel(ctx, x, y, w, h);
+  // accent bar on the left edge in #63b8e8
+  ctx.fillStyle = '#63b8e8';
+  ctx.fillRect(x, y, 3, h);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  text(ctx, 'SURVEY LOCK', x + 12, y + 22, { size: 12, colour: '#9fb4cc', spacing: 0.12, bold: true });
+
+  const price = game.legPrice();
+  if (!price || !price.body) {
+    // no plot set (the combat frame): one line, nothing else in this panel
+    text(ctx, 'NO PLOT · TAB CYCLES BODIES', x + 12, y + 52, { size: 11, colour: '#7f93a8' });
+    ctx.restore();
+    return;
+  }
+  const { body, km, sec, fuel, pct } = price;
+  const leg = price;
+  // line 1: the body name
+  text(ctx, body.name.toUpperCase(), x + 12, y + 46, { size: 13, colour: '#cfe3f2', bold: true });
+  // line 2: km in #9fb4cc, then the burn rate right-aligned in #e8a94b
+  const burnRate = leg.fuel / Math.max(1, leg.sec);
+  ctx.font = '10px ui-monospace, "Cascadia Mono", Consolas, monospace';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#9fb4cc';
+  ctx.fillText(`${km.toFixed(1)} KM`, x + 12, y + 68);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#e8a94b';
+  ctx.fillText(`BURN ${burnRate.toFixed(1)}/S`, x + w - 12, y + 68);
+  // line 3: ETA in #9fb4cc, then the tank level right-aligned in #9fb4cc
+  const sec2 = String(Math.max(1, Math.round(sec))).padStart(2, '0');
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#9fb4cc';
+  ctx.fillText(`ETA 0:${sec2}`, x + 12, y + 88);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#9fb4cc';
+  ctx.fillText(`TANK ${Math.round(game.ship.fuel)}/${Math.round(game.stats.maxFuel)}`, x + w - 12, y + 88);
+  // line 4: the scan percentage
+  text(ctx, `SCAN ${Math.round(pct * 100)}%`, x + 12, y + 108, { size: 10, colour: '#6fd39a' });
   ctx.restore();
 }
 
@@ -222,9 +277,12 @@ export function drawSectorPanel(ctx, game, x, y, w, h) {
     .slice(0, 6)
     .map((e) => e.b);
 
-  // the list: name, distance in km, state — rows start at y 330, pitch 26
+  // the list: name, distance in km, state — first row 34 px below the title,
+  // 34 px pitch; dropped to 32 if six rows would pass y 780
+  let pitch = 34;
+  if (y + 62 + 5 * pitch > 780) pitch = 32;
   six.forEach((b, i) => {
-    const ry = 330 + i * 32;
+    const ry = y + 62 + i * pitch;
     const km = Math.hypot(b.x - ship.x, b.y - ship.y) / 10;
     text(ctx, b.name, x + 20, ry, { size: 16, colour: '#cfe3f2', bold: true });
     text(ctx, `${km.toFixed(1)} KM`, x + w - 20, ry, { size: 13, colour: '#9fb4cc', align: 'right' });
@@ -903,6 +961,34 @@ export function drawEndSummary(ctx, w, h, game, buttons, final = false, opts = {
   ctx.fillText('SPACE - FLY AGAIN', cx - 130, 395);
   ctx.fillText('R - NEW SECTOR', cx + 130, 395);
   ctx.restore();
+
+  // the RUN LOGBOOK: a right-hand column for the final run only
+  if (final) {
+    const lbX = 1230;
+    const lbW = 330;
+    const lbY = 130;
+    text(ctx, 'RUN LOGBOOK', lbX, lbY, { size: 12, colour: '#9fb4cc', spacing: 0.12, bold: true });
+    const lines = game.log.slice(-5);
+    lines.forEach((line, i) => {
+      const ly = 164 + i * 30;
+      ctx.fillStyle = '#63b8e8';
+      ctx.fillRect(lbX, ly - 5, 2, 12);
+      // truncate to 40 characters with an ellipsis
+      const raw = String(line.text);
+      const short = raw.length > 40 ? raw.slice(0, 40) + '…' : raw;
+      text(ctx, short, lbX + 14, ly, { size: 12, colour: '#cfe3f2' });
+    });
+    // window used and the late fee, under the log lines
+    const usedSec = Math.max(0, Math.round(game.time));
+    const um = Math.floor(usedSec / 60);
+    const us = String(Math.floor(usedSec % 60)).padStart(2, '0');
+    text(ctx, `WINDOW USED ${um}:${us} OF 6:00`, lbX, 164 + lines.length * 30 + 18, {
+      size: 11, colour: '#9fb4cc'
+    });
+    text(ctx, `LATE FEE ${game.late ? 'CUT' : 'NONE'}`, lbX, 164 + lines.length * 30 + 38, {
+      size: 11, colour: '#9fb4cc'
+    });
+  }
 
   for (const b of buttons) button(ctx, b);
 }

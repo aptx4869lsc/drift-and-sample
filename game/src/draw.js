@@ -671,7 +671,7 @@ export function drawStatusCard(ctx, game) {
   const x = 14;
   const y = 14;
   const w = 396;
-  const h = 226;
+  const h = 256; // grown by one row so the WINDOW row never clips
   const ship = game.ship;
   const stats = game.stats;
   const sites = game.sites || (game.bodies || []).length || 10;
@@ -687,14 +687,17 @@ export function drawStatusCard(ctx, game) {
 
   text(ctx, game.sector.name, x + 16, y + 24, { size: 15, colour: '#9fb4cc', spacing: 0.12, bold: true });
 
-  // rows: FUEL / HULL / SAMPLES / SCANS / CHARTED / HOSTILES, pitch 30
+  // rows: FUEL / HULL / SAMPLES / SCANS / CHARTED / HOSTILES / WINDOW, pitch 30
+  const wmm = Math.floor(game.window / 60);
+  const wss = String(Math.floor(game.window % 60)).padStart(2, '0');
   const rows = [
     ['FUEL', String(Math.round(ship.fuel)), '#63b8e8'],
     ['HULL', String(Math.round(ship.hull)), hullBarColour(Math.max(0, ship.hull / stats.maxHull))],
     ['SAMPLES', String(game.samples || 0), '#cfe3f2'],
     ['SCANS', String(game.chartedCount || 0), '#cfe3f2'],
     ['CHARTED', `${game.chartedCount || 0}/${sites}`, '#6fd39a'],
-    ['HOSTILES', String(ship.kills || 0), '#e8b45a']
+    ['HOSTILES', String(ship.kills || 0), '#e8b45a'],
+    ['WINDOW', `${wmm}:${wss}`, game.window <= 0 ? '#e8665a' : game.window < 60 ? '#e8a94b' : '#9fb4cc']
   ];
   rows.forEach(([label, value, colour], i) => {
     const ry = y + 46 + i * 30;

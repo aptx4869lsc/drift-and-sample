@@ -338,7 +338,10 @@ function drawConsolePanels() {
   const w = canvas.width;
   const h = canvas.height;
   ui.drawChart(ctx, game, 1560 - 230, 20, 230, 150);
-  ui.drawAgents(ctx, game, 1560 - 240, 214, 240, 300);
+  // the SURVEY LOCK panel under the chart
+  ui.drawSurveyLock(ctx, game, 1560 - 230, 186, 230, 126);
+  // the AGENTS panel and the compass moved down so nothing overlaps
+  ui.drawAgents(ctx, game, 1560 - 240, 328, 240, 250);
   const cam = game.camera;
   ctx.save();
   ctx.translate(w / 2 - cam.x * cam.zoom, h / 2 - cam.y * cam.zoom);
@@ -393,8 +396,10 @@ function drawStaged() {
     buttons = [];
     game.draw(ctx);
     drawConsolePanels();
-    // the sector chart fills the left of the frame
-    ui.drawSectorPanel(ctx, game, 20, 252, 560, 292);
+    // the sector chart fills the left of the frame: top edge y 300, height 320,
+    // so its title clears the grown status card and its bottom stays above
+    // the log lines at y 800
+    ui.drawSectorPanel(ctx, game, 20, 300, 560, 320);
     return;
   }
   if (shot === 'combat') {
@@ -523,15 +528,19 @@ function stageCover(g) {
 }
 
 function stagePlay(g) {
+  // the run state the play frame shows: 4:41 of window left, 79 s of clock
+  // used, so the WINDOW row and the end logbook agree with one run
+  g.window = 281;
+  g.time = 79;
   // UNDERTOW clear of the sector chart panel (x 20-580, y 190-620)
   const planet = g.bodies.find((b) => b.kind === 'gas') || g.bodies[0];
   planet.x = 1150; planet.y = 300; planet.r = 150; planet.ring = true;
   planet.progress = 0.62;
   planet.panelStatus = true; // its SURVEYING label lives inside the chart panel
   planet.moon = {
-    // parked clear of the ship (ship screen ~800,450; old moon ~782,470)
-    angle: Math.atan2(650 - planet.y, 922 - planet.x),
-    dist: Math.hypot(922 - planet.x, 650 - planet.y),
+    // parked at screen (760,700) = world (1760,1210), clear of the CHART panel
+    angle: Math.atan2(1210 - planet.y, 1760 - planet.x),
+    dist: Math.hypot(1760 - planet.x, 1210 - planet.y),
     r: 150 * 0.22
   };
 
@@ -540,6 +549,8 @@ function stagePlay(g) {
   g.ship.fuel = 78; g.ship.hull = 92;
   g.ship.thrusting = false;
   g.ship.kills = 1;
+  // the scan lock sits on the big planet, so the SURVEY LOCK panel reads it
+  g.target = planet;
 
   // six bodies in frame, clear of the chart panel (x 20-580, y 190-620),
   // every body at least 46 px radius
@@ -550,7 +561,7 @@ function stagePlay(g) {
   const d = others.find((b) => b.kind === 'oasis'); if (d) { d.x = 1250; d.y = 560; d.r = 50; }
   const e = others.find((b) => b.kind === 'wreck'); if (e) { e.x = 950; e.y = 220; e.r = 46; }
   // charted 3 of 10: three bodies scanned
-  game.sites = 10;
+  g.sites = 10;
   [planet, a, b].forEach((bd) => { if (bd) bd.scanned = true; });
   g.bodies.forEach((bd, i) => {
     if ([planet, a, b, c, d, e].includes(bd)) return;
@@ -560,10 +571,40 @@ function stagePlay(g) {
   g.battle.rivals.forEach((r, i) => { r.x = 3200 + i * 300; r.y = 2000 + i * 200; r.dead = false; });
   g.battle.drones = [];
   g.battle.bolts = [];
+  // any body (or its moon) whose screen position falls inside the CHART panel
+  // region x 1320-1560, y 0-320 is parked away, so no grey disc overlaps it
+  const snapX = 1000;
+  const snapY = 510;
+  const inChartRegion = (wx, wy) =>
+    wx - snapX > 1320 && wx - snapX < 1560 && wy - snapY > 0 && wy - snapY < 320;
+  const spots = [{ x: 700, y: 760 }, { x: 300, y: 700 }];
+  let spotIdx = 0;
+  g.bodies.forEach((bd) => {
+    if (bd === planet) return;
+    if (inChartRegion(bd.x, bd.y)) {
+      const spot = spots[spotIdx % spots.length];
+      spotIdx += 1;
+      bd.x = spot.x;
+      bd.y = spot.y;
+      return;
+    }
+    if (bd.moon) {
+      const ma = Math.atan2(650 - planet.y, 922 - planet.x);
+      const md = Math.hypot(922 - planet.x, 650 - planet.y);
+      const mx = bd.x + Math.cos(ma) * md;
+      const my = bd.y + Math.sin(ma) * md;
+      if (inChartRegion(mx, my)) {
+        const spot = spots[spotIdx % spots.length];
+        spotIdx += 1;
+        bd.x = spot.x;
+        bd.y = spot.y;
+      }
+    }
+  });
   g.samples = 214;
   g.log = [
-    { text: 'logged Thin Veil ﾷ salt geode', t: 0 },
-    { text: 'scooped ice ﾷ +33 fuel', t: 0 }
+    { text: 'logged Thin Veil · salt geode', t: 0 },
+    { text: 'scooped ice · +33 fuel', t: 0 }
   ];
   g.agentEvents = [];
   g.snap(1000, 510);
@@ -639,7 +680,7 @@ function stageCombat(g) {
     b.y = 150 + ((i * 137) % 620);
   });
   // charted 7 of 10: seven bodies charted in the combat frame
-  game.sites = 10;
+  g.sites = 10;
   const combatScanned = g.bodies.filter((b) => ![rustwell, claimed, green].includes(b)).slice(0, 7);
   combatScanned.forEach((b) => { b.scanned = true; });
   // the chain banner and its shockwave
@@ -682,6 +723,8 @@ if (STAGED) {
     if (hush) { hush.x = 1900; hush.y = 1500; hush.labelBelow = true; }
     // charted 9 of 10: scan the first nine bodies that are not the wreck
     game.sites = 10;
+    // the run's clock: 5:16 used, so the logbook reads WINDOW USED 5:16 OF 6:00
+    game.time = 316;
     let scanned = 0;
     for (const b of game.bodies) {
       if (scanned >= 9) break;
@@ -689,14 +732,14 @@ if (STAGED) {
       b.scanned = true;
       scanned += 1;
     }
-    // no body, ring or label inside the summary safe band (screen x 560..1000,
-    // y 140..340 = world x 1260..1700, y 690..890): park bodies around the
-    // edges, outside the band, so the frame keeps its colour
+    // nothing within 20 px of the stats block that ends at x 1180, and clear
+    // of the logbook box (screen x 1230..1560): park every non-giant body
+    // on the left half of the frame
     const edgePark = [
-      { x: 2100, y: 1350 },
-      { x: 700, y: 1600 },
-      { x: 2400, y: 700 },
-      { x: 1100, y: 1650 }
+      { x: 300, y: 1300 },
+      { x: 900, y: 1650 },
+      { x: 500, y: 1750 },
+      { x: 1100, y: 1500 }
     ];
     game.bodies.forEach((b, i) => {
       if (b === giant) return;
@@ -714,11 +757,19 @@ if (STAGED) {
     game.ship.x = 1950; game.ship.y = 1180;
     game.ship.angle = 2.6;
     game.ship.thrusting = true;
-    game.ship.fuel = 34; game.ship.hull = 66;
-    game.ship.kills = 6;
+    game.ship.fuel = 31; game.ship.hull = 66;
+    game.ship.kills = 2; // consistent with the combat frame's HOSTILES
     game.samples = 486;
-    game.score = 486;
+    game.score = 786;
     game.delivered = true;
+    // the logbook's five lines, reading like a real run
+    game.log = [
+      { text: 'logged Rustwell ﾷ brine core', t: 0 },
+      { text: 'ORION-3 charted Cinder Bright', t: 0 },
+      { text: 'scooped ice ﾷ +32 fuel', t: 0 },
+      { text: 'hull cleared ﾷ VEGA-9 down', t: 0 },
+      { text: 'relay settled ﾷ +96 samples', t: 0 }
+    ];
     if (game.battle.rivals[0]) { game.battle.rivals[0].x = 2600; game.battle.rivals[0].y = 1600; }
     if (game.battle.rivals[1]) { game.battle.rivals[1].x = 2500; game.battle.rivals[1].y = 300; }
     if (game.battle.rivals[2]) { game.battle.rivals[2].x = 2900; game.battle.rivals[2].y = 1200; }

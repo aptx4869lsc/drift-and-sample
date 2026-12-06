@@ -52,7 +52,36 @@ export class Game {
     this.camera = { x: 0, y: 0, viewW: 1600, viewH: 900, zoom: 1 };
     this.shipScale = 1; // staged frames enlarge the ship for legibility
     this.battle = new Battle(this);
+    // the run window: 6:00 of flight time that costs something — at 0 the
+    // relay fee is cut
+    this.window = 360;
+    this.windowMax = 360;
+    this.late = false;
+    this.target = null; // plotted route target
     this.startSector(sectorIndex, { fresh: true });
+  }
+
+  // ---- the priced leg ------------------------------------------------------
+  // Honest pricing from the same numbers the game flies with: km = dist / 100
+  // (the sector chart prints km that way, so the panels agree), sec = dist /
+  // max speed, fuel = sec * burn rate. No rounding inside; round when drawing.
+
+  legPrice() {
+    // a staged frame can pin the target; live play falls back to the scan
+    const target = this.target || this.scanTarget();
+    if (!target) return null;
+    return this.legFor(target);
+  }
+
+  // the same maths as legPrice(), for any body passed in. km = dist / 10 so
+  // the panel and the sector chart print the same distance for the same body
+  legFor(body) {
+    if (!body) return null;
+    const dist = Math.hypot(body.x - this.ship.x, body.y - this.ship.y);
+    const km = dist / 10;
+    const sec = dist / SHIP.maxSpeed;
+    const fuel = sec * SHIP.fuel.burn;
+    return { body, km, sec, fuel, pct: body.progress || 0 };
   }
 
   // ---- upgrades -> effective stats -----------------------------------------
@@ -231,6 +260,15 @@ export class Game {
   update(dt, input) {
     const raw = Math.min(dt, 0.05);
     this.time += dt;
+    // the run window ticks with the clock; the first time it reaches 0 the
+    // relay fee is cut — exactly one log line, once
+    if (this.window > 0) {
+      this.window = Math.max(0, this.window - dt);
+      if (this.window === 0 && !this.late) {
+        this.late = true;
+        this.pushLog('WINDOW CLOSED · RELAY FEE CUT');
+      }
+    }
     if (this.hitStop > 0) {
       this.hitStop -= dt;
       return;
