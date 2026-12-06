@@ -10,7 +10,7 @@
 // once per frame with whatever the screen needs.
 
 import { BODY_KINDS, KIND_IDS, UPGRADES, rgba, rngFromString } from 'core';
-import { makeSky, drawSky, drawBody, drawShip } from 'draw';
+import { makeSky, drawSky, drawPlanetBody, drawShipSilhouette } from 'draw';
 
 function text(ctx, str, x, y, opts = {}) {
   const {
@@ -205,11 +205,14 @@ export function drawSectorPanel(ctx, game, x, y, w, h) {
   ctx.rect(x, y, w, h);
   ctx.clip();
 
-  text(ctx, 'SECTOR CHART', x + 20, y + 34, { size: 22, colour: '#cfe3f2', spacing: 0.1, bold: true });
-  const scanning = game.bodies.find((b) => b.progress > 0 && !b.scanned && !b.claimedBy);
-  const pct = scanning ? Math.round(scanning.progress * 100) : null;
-  const subline = scanning ? '6 BODIES · SURVEYING ' + pct + '%' : '6 BODIES';
-  text(ctx, subline, x + 20, y + 56, { size: 13, colour: '#5d718c', spacing: 0.1 });
+  text(ctx, 'SECTOR CHART', x + 20, y + 28, { size: 20, colour: '#cfe3f2', spacing: 0.1, bold: true });
+  // SURVEY chip: the percentage of scan sites completed — equals CHARTED
+  const sites = game.sites || (game.bodies || []).length || 10;
+  const surveyPct = Math.round(100 * (game.chartedCount || 0) / sites);
+  text(ctx, `SURVEY ${surveyPct}%`, x + w - 20, y + 28, {
+    size: 14, colour: '#9fd8f0', align: 'right', bold: true
+  });
+  text(ctx, `${sites} BODIES`, x + 20, y + 48, { size: 13, colour: '#5d718c', spacing: 0.1 });
 
   // the six nearest bodies to the ship
   const ship = game.ship;
@@ -218,57 +221,13 @@ export function drawSectorPanel(ctx, game, x, y, w, h) {
     .sort((a, b) => a.d - b.d)
     .slice(0, 6)
     .map((e) => e.b);
-  const target = six.find((b) => !b.scanned && !b.claimedBy) || null;
 
-  // mini-map with the ship, the bodies and the route line
-  const mx = x + 20;
-  const my = y + 72;
-  const mw = w - 40;
-  const mh = 148;
-  ctx.strokeStyle = 'rgba(120,160,200,0.25)';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(mx, my, mw, mh);
-  const pts = [ship, ...six];
-  const minX = Math.min(...pts.map((p) => p.x)) - 60;
-  const maxX = Math.max(...pts.map((p) => p.x)) + 60;
-  const minY = Math.min(...pts.map((p) => p.y)) - 60;
-  const maxY = Math.max(...pts.map((p) => p.y)) + 60;
-  const sx = (p) => mx + ((p.x - minX) / (maxX - minX)) * mw;
-  const sy = (p) => my + ((p.y - minY) / (maxY - minY)) * mh;
-  if (target) {
-    // the thin route line from the ship to the nearest uncharted body
-    ctx.strokeStyle = 'rgba(99,184,232,0.8)';
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([5, 4]);
-    ctx.beginPath();
-    ctx.moveTo(sx(ship), sy(ship));
-    ctx.lineTo(sx(target), sy(target));
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
-  for (const b of six) {
-    ctx.beginPath();
-    ctx.arc(sx(b), sy(b), 7, 0, Math.PI * 2);
-    ctx.fillStyle = b.scanned ? 'rgba(111,211,154,0.95)' : (b.claimedBy ? b.claimedBy.colour : rgba(b.def.base, 0.95));
-    ctx.fill();
-  }
-  // the ship
-  ctx.beginPath();
-  ctx.arc(sx(ship), sy(ship), 9, 0, Math.PI * 2);
-  ctx.strokeStyle = '#cfe3f2';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.fillStyle = '#cfe3f2';
-  ctx.beginPath();
-  ctx.arc(sx(ship), sy(ship), 3, 0, Math.PI * 2);
-  ctx.fill();
-
-  // the list: name, distance in km, state
+  // the list: name, distance in km, state — rows start at y 330, pitch 26
   six.forEach((b, i) => {
-    const ry = y + 238 + i * 24;
+    const ry = 330 + i * 26;
     const km = Math.hypot(b.x - ship.x, b.y - ship.y) / 10;
-    text(ctx, b.name, x + 20, ry, { size: 20, colour: '#cfe3f2', bold: true });
-    text(ctx, `${km.toFixed(1)} KM`, x + w - 20, ry, { size: 16, colour: '#9fb4cc', align: 'right' });
+    text(ctx, b.name, x + 20, ry, { size: 16, colour: '#cfe3f2', bold: true });
+    text(ctx, `${km.toFixed(1)} KM`, x + w - 20, ry, { size: 13, colour: '#9fb4cc', align: 'right' });
     let state = 'UNCHARTED';
     let stateColour = '#5d718c';
     if (b.scanned) {
@@ -278,13 +237,12 @@ export function drawSectorPanel(ctx, game, x, y, w, h) {
       state = `${b.claimedBy.name} CLAIM`;
       stateColour = b.claimedBy.colour;
     }
-    text(ctx, state, x + 20, ry + 20, { size: 15, colour: stateColour, spacing: 0.08 });
+    text(ctx, state, x + 20, ry + 16, { size: 11, colour: stateColour, spacing: 0.08 });
   });
 
-  // the panel's own compass rose: top-right of the chart box, inset 14 px,
-  // shrunk to r 9 so it clears the last list row
-  const rx = mx + mw - 14;
-  const ry = my + 14;
+  // the panel's own compass rose, top-right inset
+  const rx = x + w - 22;
+  const ry = y + 22;
   ctx.strokeStyle = 'rgba(159,180,204,0.6)';
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -298,13 +256,6 @@ export function drawSectorPanel(ctx, game, x, y, w, h) {
     ctx.stroke();
   }
   text(ctx, 'N', rx, ry - 16, { size: 11, colour: '#9fb4cc', align: 'center', bold: true });
-
-  // a live scan's status: raised 10 px off the border, 16 px inner padding
-  if (pct !== null) {
-    text(ctx, `SURVEYING ${pct}%`, x + 20, y + h - 16, {
-      size: 15, colour: '#63b8e8', bold: true
-    });
-  }
   ctx.restore();
 }
 
@@ -369,11 +320,11 @@ export function drawCoverLockup(ctx, w, h, timeSec) {
   ctx.restore();
 }
 
-// The cover: a flat tactical survey chart for the quiet shelf — pure
-// layout, lines, dots and type. No shaded discs, no gradients, no glow.
-// Coordinates are 1280x720; the render scales 1.25.
+// The cover: one "places in one frame" shot — hero ringed gas giant,
+// secondary planet, moon, ship mid-scan, a thin chart overlay, an event
+// card and a status bar. Coordinates are 1280x720; the render scales 1.25.
 export function drawCoverChart(ctx, w, h) {
-  const S = 1.25; // 1280 -> 1600
+  const S = 1.25;
   const px = (v) => v * S;
   const K = (hex, a) => {
     const n = parseInt(hex.slice(1), 16);
@@ -384,47 +335,19 @@ export function drawCoverChart(ctx, w, h) {
   ctx.fillStyle = '#05080f';
   ctx.fillRect(0, 0, w, h);
 
-  // two soft nebula washes, overlapping radial gradients
-  const neb1 = ctx.createRadialGradient(px(300), px(220), 10, px(300), px(220), px(420));
-  neb1.addColorStop(0, 'rgba(42,74,122,1.0)');
-  neb1.addColorStop(1, 'rgba(42,74,122,0)');
-  ctx.fillStyle = neb1;
-  ctx.fillRect(0, 0, w, h);
-  const neb2 = ctx.createRadialGradient(px(980), px(560), 10, px(980), px(560), px(380));
-  neb2.addColorStop(0, 'rgba(74,47,106,0.85)');
-  neb2.addColorStop(1, 'rgba(74,47,106,0)');
-  ctx.fillStyle = neb2;
-  ctx.fillRect(0, 0, w, h);
-
-  // faint grid every 80 px
-  ctx.strokeStyle = K('#1a2740', 0.13);
+  // thin grid every 80 px
+  ctx.strokeStyle = K('#1a2740', 0.045);
   ctx.lineWidth = 1;
   ctx.beginPath();
-  for (let gx = px(80); gx < w; gx += px(80)) {
-    ctx.moveTo(gx, 0);
-    ctx.lineTo(gx, h);
-  }
-  for (let gy = px(80); gy < h; gy += px(80)) {
-    ctx.moveTo(0, gy);
-    ctx.lineTo(w, gy);
-  }
+  for (let gx = px(80); gx < w; gx += px(80)) { ctx.moveTo(gx, 0); ctx.lineTo(gx, h); }
+  for (let gy = px(80); gy < h; gy += px(80)) { ctx.moveTo(0, gy); ctx.lineTo(w, gy); }
   ctx.stroke();
 
   // tick marks along the frame edge
-  ctx.strokeStyle = K('#7d8ea6', 0.30);
+  ctx.strokeStyle = K('#7d8ea6', 0.25);
   ctx.beginPath();
-  for (let tx = px(80); tx < w; tx += px(80)) {
-    ctx.moveTo(tx, 0);
-    ctx.lineTo(tx, px(8));
-    ctx.moveTo(tx, h);
-    ctx.lineTo(tx, h - px(8));
-  }
-  for (let ty = px(80); ty < h; ty += px(80)) {
-    ctx.moveTo(0, ty);
-    ctx.lineTo(px(8), ty);
-    ctx.moveTo(w, ty);
-    ctx.lineTo(w - px(8), ty);
-  }
+  for (let tx = px(80); tx < w; tx += px(80)) { ctx.moveTo(tx, 0); ctx.lineTo(tx, px(6)); ctx.moveTo(tx, h); ctx.lineTo(tx, h - px(6)); }
+  for (let ty = px(80); ty < h; ty += px(80)) { ctx.moveTo(0, ty); ctx.lineTo(px(6), ty); ctx.moveTo(w, ty); ctx.lineTo(w - px(6), ty); }
   ctx.stroke();
 
   // soft vignette at 0.25
@@ -440,305 +363,285 @@ export function drawCoverChart(ctx, w, h) {
   ctx.font = '700 34px ui-monospace, "Cascadia Mono", Consolas, monospace';
   ctx.letterSpacing = '0.14em';
   ctx.fillStyle = '#eaf2ff';
-  ctx.fillText('DRIFT & SAMPLE', px(56), px(44));
-  ctx.font = '13px ui-monospace, "Cascadia Mono", Consolas, monospace';
+  ctx.fillText('DRIFT & SAMPLE', px(48), px(40));
+  ctx.font = '12px ui-monospace, "Cascadia Mono", Consolas, monospace';
   ctx.letterSpacing = '0.06em';
   ctx.fillStyle = '#7d8ea6';
-  ctx.fillText('a survey run through the quiet shelf', px(58), px(92));
-  // 2 px mint rule under the subtitle (shortened so the banner clears it)
-  ctx.letterSpacing = '0em';
-  ctx.strokeStyle = K('#6fe0c8', 0.55);
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(px(58), px(112));
-  ctx.lineTo(px(58) + px(220), px(112));
-  ctx.stroke();
+  ctx.fillText('a survey run through the quiet shelf', px(48), px(64));
   ctx.restore();
 
-  // event banner, top centre-left: a scan-complete notice over the chart
-  const bnX = px(470);
-  const bnY = px(96);
-  const bnW = px(360);
-  const bnH = px(44);
-  ctx.fillStyle = 'rgba(10,18,32,0.88)';
-  ctx.fillRect(bnX, bnY, bnW, bnH);
-  ctx.strokeStyle = '#24384f';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(bnX, bnY, bnW, bnH);
-  ctx.fillStyle = '#6fe0c8';
-  ctx.fillRect(bnX, bnY, px(3), bnH);
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#eaf2ff';
-  ctx.font = '700 13px ui-monospace, "Cascadia Mono", Consolas, monospace';
-  ctx.fillText('SCAN COMPLETE · NINE FATHOMS', bnX + px(14), bnY + px(18));
-  ctx.fillStyle = '#7d8ea6';
-  ctx.font = '11px ui-monospace, "Cascadia Mono", Consolas, monospace';
-  ctx.fillText('SAMPLE LOGGED · SCORE 1,240', bnX + px(14), bnY + px(33));
+  // --- bodies: sphere-shaded, one light vector from the upper left ---
 
-  // chart field frame
-  const fx = px(56);
-  const fy = px(150);
-  const fw = px(1180 - 56);
-  const fh = px(640 - 150);
-  ctx.strokeStyle = K('#7d8ea6', 0.35);
-  ctx.lineWidth = 1;
-  ctx.strokeRect(fx, fy, fw, fh);
+  // hero ringed gas giant: centre (770,300) r170, warm ochre bands
+  drawCoverPlanet(ctx, px(770), px(300), px(170), {
+    bands: ['#5f4128', '#a9793f', '#d8b078', '#7d5731', '#c79a5f', '#6d4a2c', '#e3c48c'],
+    ring: true, ringTilt: 18
+  });
+  // banded secondary planet: (1075,480) r54
+  drawCoverPlanet(ctx, px(1075), px(480), px(54), {
+    bands: ['#4a5f7a', '#7d97b5', '#c3d6e8', '#5d7590', '#93aec8', '#55697f', '#d8e6f2']
+  });
+  // small moon: (300,565) r34
+  drawCoverPlanet(ctx, px(300), px(565), px(34), {
+    craters: 4, tint: '#8f8578'
+  });
 
-  // starfield: 260 stars clustered toward the chart field, 8 with rings
-  const rng = rngFromString('cover-stars');
-  const stars = [];
-  for (let i = 0; i < 260; i++) {
-    // clustered toward the chart field, with a tail across the frame
-    const t = Math.pow(rng(), 0.7);
-    const nx = fx + rng() * fw * (0.2 + 0.8 * t) + (rng() - 0.5) * px(120);
-    const ny = fy + rng() * fh * (0.2 + 0.8 * t) + (rng() - 0.5) * px(90);
-    const nr = 1 + rng() * 4;
-    const na = 0.35 + rng() * 0.65;
-    stars.push({ x: nx, y: ny, r: nr, a: na, ring: rng() < 0.031 });
-  }
-  stars.forEach((s) => {
-    ctx.fillStyle = K('#e8f2ff', s.a);
+  // ship near (600,430), 44 px, nose up about 4 degrees, clear of the scan arc
+  const shipX = px(600);
+  const shipY = px(430);
+  const shipA = 0.07;
+  ctx.save();
+  ctx.translate(shipX, shipY);
+  ctx.rotate(shipA);
+  // three-particle trail
+  for (let i = 0; i < 3; i++) {
+    ctx.fillStyle = K('#6fe0c8', 0.5 - i * 0.15);
     ctx.beginPath();
-    ctx.arc(s.x, s.y, s.r * S, 0, Math.PI * 2);
+    ctx.arc(-32 - i * 24, (i - 1) * 6, 3 - i * 0.7, 0, Math.PI * 2);
     ctx.fill();
-    if (s.ring) {
-      ctx.strokeStyle = K('#e8f2ff', Math.min(0.9, s.a + 0.15));
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, (s.r + 3) * S, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-  });
-
-  // the flat two-tone planet, lower-left: r 42 at (176,486)
-  const plx = px(176);
-  const ply = px(486);
-  const plr = px(42);
-  ctx.fillStyle = '#2c3c55';
-  ctx.beginPath();
-  ctx.arc(plx, ply, plr, 0, Math.PI * 2);
-  ctx.fill();
-  // lit crescent on its left, plus a 1 px rim so it separates from the sky
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(plx, ply, plr, 0, Math.PI * 2);
-  ctx.clip();
-  ctx.fillStyle = '#a8bfdb';
-  ctx.beginPath();
-  ctx.arc(plx - plr * 0.55, ply, plr * 1.05, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-  ctx.strokeStyle = 'rgba(207,224,245,0.5)';
+  }
+  // craft silhouette (local, nose right), hull coordinates x2.0
+  ctx.fillStyle = '#d7dfe9';
+  ctx.strokeStyle = '#0a1220';
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.arc(plx, ply, plr, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // top-right gets type, not art
-  ctx.save();
-  ctx.textAlign = 'left';
-  ctx.font = '11px ui-monospace, "Cascadia Mono", Consolas, monospace';
-  ctx.letterSpacing = '0.08em';
-  ctx.fillStyle = '#5f7590';
-  ctx.fillText('SECTOR 07 · QUIET SHELF', px(980), px(196));
-  ctx.letterSpacing = '0em';
-  ctx.strokeStyle = '#1b2a3d';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(px(980), px(212));
-  ctx.lineTo(px(980) + px(220), px(212));
-  ctx.stroke();
-  ctx.restore();
-
-  // scan pulse at NINE FATHOMS: three concentric mint circles under the ring,
-  // drawn before the waypoints so the ring and label sit on top of it
-  const pulseX = px(700);
-  const pulseY = px(300);
-  ctx.save();
-  ctx.lineWidth = 2 * S;
-  ctx.strokeStyle = K('#6fe0c8', 0.25);
-  ctx.beginPath(); ctx.arc(pulseX, pulseY, px(34), 0, Math.PI * 2); ctx.stroke();
-  ctx.strokeStyle = K('#6fe0c8', 0.45);
-  ctx.beginPath(); ctx.arc(pulseX, pulseY, px(24), 0, Math.PI * 2); ctx.stroke();
-  ctx.strokeStyle = K('#6fe0c8', 0.75);
-  ctx.beginPath(); ctx.arc(pulseX, pulseY, px(14), 0, Math.PI * 2); ctx.stroke();
-  ctx.fillStyle = K('#6fe0c8', 0.8);
-  ctx.beginPath(); ctx.arc(pulseX, pulseY, px(6), 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-
-  // six waypoints threaded left to right; labels flip off any circle
-  const wps = [
-    [250, 258, 'SALT HALO'],
-    [430, 520, 'BRINE CORE'],
-    [700, 300, 'NINE FATHOMS'],
-    [884, 480, 'CINDER BRIGHT'],
-    [1048, 580, 'QUIET SHELF'],
-    [1150, 198, 'RELAY']
-  ];
-  const circles = [
-    { x: plx, y: ply, r: plr },
-    ...stars.map((s) => ({ x: s.x, y: s.y, r: (s.r + (s.ring ? 3 : 0)) * S + px(2) }))
-  ];
-  const collisions = [];
-  ctx.font = '700 15px ui-monospace, "Cascadia Mono", Consolas, monospace';
-  ctx.textAlign = 'left';
-  const labelPlacements = [];
-  wps.forEach(([x, y, label]) => {
-    const wx = px(x);
-    const wy = px(y);
-    ctx.strokeStyle = '#8fe8d4';
-    ctx.lineWidth = 3 * S;
-    ctx.beginPath();
-    ctx.arc(wx, wy, px(7), 0, Math.PI * 2);
-    ctx.stroke();
-    // candidate label sides, right first, each at least 10 px clear
-    const lw = measureW(ctx, label);
-    const cands = [
-      [wx + px(17), wy + px(5)],
-      [wx - px(17) - lw, wy + px(5)],
-      [wx, wy - px(18)],
-      [wx, wy + px(24)]
-    ];
-    let placed = null;
-    for (const [lx, ly] of cands) {
-      const box = { x0: lx - px(2), x1: lx + lw + px(2), y0: ly - px(15), y1: ly + px(5) };
-      const hit = circles.some((c) => rectCircle(box, c));
-      if (!hit) {
-      placed = [lx, ly];
-      break;
-      }
-    }
-    if (!placed) {
-      placed = cands[0];
-      collisions.push(label);
-    }
-    labelPlacements.push({ label, x: placed[0], y: placed[1] });
-  });
-  labelPlacements.forEach(({ label, x, y }) => {
-    // 3 px dark shadow so the label never sits on a star
-    ctx.save();
-    ctx.shadowColor = 'rgba(5,8,15,0.9)';
-    ctx.shadowBlur = 3;
-    ctx.fillStyle = '#dbe8f8';
-    ctx.fillText(label, x, y);
-    ctx.restore();
-  });
-
-  // route: visited segments (first four) solid mint; the last two dashed amber
-  ctx.lineWidth = 2.5 * S;
-  ctx.beginPath();
-  wps.forEach(([x, y], i) => {
-    if (i > 3) return;
-    const wx = px(x);
-    const wy = px(y);
-    if (i === 0) ctx.moveTo(wx, wy);
-    else ctx.lineTo(wx, wy);
-  });
-  ctx.strokeStyle = K('#6fe0c8', 0.7);
-  ctx.stroke();
-  ctx.setLineDash([px(7), px(7)]);
-  ctx.strokeStyle = K('#e8b04b', 0.85);
-  ctx.beginPath();
-  ctx.moveTo(px(700), px(300));
-  ctx.lineTo(px(884), px(480));
-  ctx.lineTo(px(1048), px(580));
-  ctx.lineTo(px(1150), px(198));
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // ship marker on the QUIET SHELF -> RELAY leg at (1090,400): a flat swept
-  // dart with a three-segment engine trail behind it
-  const sx = px(1090);
-  const sy = px(400);
-  const sa = Math.atan2(px(198) - sy, px(1150) - sx);
-  ctx.save();
-  ctx.translate(sx, sy);
-  ctx.rotate(sa);
-  // three-segment trail, total 46 px, tapering back
-  ctx.fillStyle = K('#6fe0c8', 0.14);
-  ctx.beginPath(); ctx.moveTo(-15, -2); ctx.lineTo(-38, -0.5); ctx.lineTo(-38, 0.5); ctx.lineTo(-15, 2); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = K('#6fe0c8', 0.30);
-  ctx.beginPath(); ctx.moveTo(-13, -3.5); ctx.lineTo(-31, -1); ctx.lineTo(-31, 1); ctx.lineTo(-13, 3.5); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = K('#6fe0c8', 0.55);
-  ctx.beginPath(); ctx.moveTo(-11, -5); ctx.lineTo(-24, -1.6); ctx.lineTo(-24, 1.6); ctx.lineTo(-11, 5); ctx.closePath(); ctx.fill();
-  // swept dart body, 30 px, pointing up-right along the leg
-  ctx.fillStyle = '#f4f9ff';
-  ctx.strokeStyle = '#0b1220';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(15, 0);
-  ctx.lineTo(-8, -6);
-  ctx.lineTo(-4, 0);
-  ctx.lineTo(-8, 6);
+  ctx.moveTo(42, 0);
+  ctx.lineTo(-24, -8);
+  ctx.lineTo(-24, 8);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
-  // two small wing fins
-  ctx.fillStyle = '#d8e6f5';
-  ctx.beginPath(); ctx.moveTo(2, -4); ctx.lineTo(-6, -11); ctx.lineTo(-7, -4); ctx.closePath(); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(2, 4); ctx.lineTo(-6, 11); ctx.lineTo(-7, 4); ctx.closePath(); ctx.fill();
+  // twin boom pods 16x6 at y +-18
+  for (const by of [-18, 18]) {
+    ctx.beginPath();
+    ctx.rect(0, by - 3, 16, 6);
+    ctx.fill();
+    ctx.stroke();
+  }
+  // cockpit dot
+  ctx.fillStyle = '#7fe3ff';
+  ctx.beginPath();
+  ctx.arc(24, 0, 3, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
-  // VEGA-9 beneath, 8 px clear of the trail
-  ctx.save();
-  ctx.shadowColor = 'rgba(5,8,15,0.9)';
-  ctx.shadowBlur = 3;
-  ctx.fillStyle = '#dbe8f8';
-  ctx.font = '12px ui-monospace, "Cascadia Mono", Consolas, monospace';
-  ctx.fillText('VEGA-9', sx - px(20), sy + px(30));
-  ctx.restore();
+  // scan arc of radius 90 around the ship
+  ctx.strokeStyle = K('#6fe0c8', 0.5);
+  ctx.lineWidth = 2;
+  ctx.setLineDash([px(6), px(6)]);
+  ctx.beginPath();
+  ctx.arc(shipX, shipY, px(90), -1.1, 0.6);
+  ctx.stroke();
+  ctx.setLineDash([]);
 
-  // floating collect text at (742,268)
-  ctx.fillStyle = '#6fe0c8';
-  ctx.font = '700 14px ui-monospace, "Cascadia Mono", Consolas, monospace';
-  ctx.fillText('+32 FUEL', px(742), px(268));
-  ctx.fillStyle = '#8fa3ba';
-  ctx.font = '11px ui-monospace, "Cascadia Mono", Consolas, monospace';
-  ctx.fillText('+1 SAMPLE', px(742), px(288));
-
-  // log lines, bottom-left above the strip
-  ctx.fillStyle = '#b0c2d8';
-  ctx.font = '13px ui-monospace, "Cascadia Mono", Consolas, monospace';
-  ctx.fillText('ORION-3 CHARTED NINE FATHOMS', px(56), px(596));
-  ctx.fillText('SCOOPED ICE · +32 FUEL', px(56), px(620));
-
-  // status strip along the bottom
-  const stripY = px(660);
-  const stripH = px(40);
-  ctx.fillStyle = 'rgba(10,18,32,0.9)';
-  ctx.fillRect(0, stripY, w, stripH);
-  ctx.strokeStyle = '#24384f';
+  // --- chart overlay: 2 route polylines through 3 waypoint pips ---
+  const pips = [[420, 420], [700, 300], [980, 420]];
+  ctx.strokeStyle = K('#e8b04b', 0.7);
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(0, stripY);
-  ctx.lineTo(w, stripY);
+  ctx.moveTo(px(420), px(420));
+  ctx.lineTo(px(700), px(300));
+  ctx.lineTo(px(980), px(420));
   ctx.stroke();
-  ctx.strokeStyle = '#1b2a3d';
+  ctx.strokeStyle = K('#6fe0c8', 0.7);
+  ctx.beginPath();
+  ctx.moveTo(px(420), px(420));
+  ctx.lineTo(px(600), px(430));
+  ctx.stroke();
+  pips.forEach(([x, y]) => {
+    ctx.strokeStyle = '#6fe0c8';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(px(x), px(y), px(5), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#a8bcd4';
+    ctx.font = '22px ui-monospace, "Cascadia Mono", Consolas, monospace';
+    ctx.fillText(`${x}`, px(x) + px(10), px(y) - px(6));
+  });
+
+  // faint route polyline from the moon (300,565) to the hero (770,300),
+  // alpha .25, so the left half is not empty
+  ctx.strokeStyle = K('#e8b04b', 0.25);
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(px(300), px(565));
+  ctx.lineTo(px(770), px(300));
+  ctx.stroke();
+
+  // --- right event card: (1096..1256, 132..250) ---
+  const cardX = px(1096);
+  const cardY = px(132);
+  const cardW = px(160);
+  const cardH = px(118);
+  ctx.fillStyle = 'rgba(10,18,32,0.88)';
+  ctx.fillRect(cardX, cardY, cardW, cardH);
+  ctx.strokeStyle = '#24384f';
   ctx.lineWidth = 1;
+  ctx.strokeRect(cardX, cardY, cardW, cardH);
+  ctx.fillStyle = '#6fe0c8';
+  ctx.fillRect(cardX, cardY, px(3), cardH);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#eaf2ff';
+  ctx.font = '700 13px ui-monospace, "Cascadia Mono", Consolas, monospace';
+  ctx.fillText('SCAN COMPLETE', cardX + px(12), cardY + px(24));
+  ctx.fillStyle = '#7d8ea6';
+  ctx.font = '11px ui-monospace, "Cascadia Mono", Consolas, monospace';
+  ctx.fillText('NINE FATHOMS LOGGED', cardX + px(12), cardY + px(44));
+  ctx.fillText('SCORE 1,240', cardX + px(12), cardY + px(62));
+  ctx.fillText('SAMPLES +1', cardX + px(12), cardY + px(80));
+
+  // --- bottom status bar, height 46 ---
+  const barY = px(660);
+  const barH = px(46);
+  ctx.fillStyle = 'rgba(10,18,32,0.88)';
+  ctx.fillRect(0, barY, w, barH);
+  ctx.strokeStyle = '#24384f';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, barY);
+  ctx.lineTo(w, barY);
+  ctx.stroke();
   const cells = [
-    ['FUEL', '78'],
-    ['HULL', '92'],
-    ['SAMPLES', '214'],
-    ['SCORE', '1,240'],
-    ['CHARTED', '5/6']
+    ['FUEL', '96'],
+    ['HULL', '100'],
+    ['SAMPLES', '0'],
+    ['SCANS', '2'],
+    ['CHARTED', '2/10']
   ];
   const cellW = w / cells.length;
   cells.forEach(([label, value], i) => {
     if (i > 0) {
       ctx.beginPath();
-      ctx.moveTo(cellW * i, stripY);
-      ctx.lineTo(cellW * i, stripY + stripH);
+      ctx.moveTo(cellW * i, barY);
+      ctx.lineTo(cellW * i, barY + barH);
       ctx.stroke();
     }
-    const cx0 = cellW * i + px(20);
+    const cx0 = cellW * i + px(16);
     ctx.textAlign = 'left';
     ctx.font = '11px ui-monospace, "Cascadia Mono", Consolas, monospace';
-    ctx.fillStyle = '#8fa3ba';
-    ctx.fillText(label, cx0, stripY + px(15));
+    ctx.fillStyle = '#6f8298';
+    ctx.fillText(label, cx0, barY + px(16));
     ctx.font = '700 18px ui-monospace, "Cascadia Mono", Consolas, monospace';
-    ctx.fillStyle = '#f2f8ff';
-    ctx.fillText(value, cx0, stripY + px(31));
+    ctx.fillStyle = '#eaf2ff';
+    ctx.fillText(value, cx0, barY + px(34));
   });
-  if (collisions.length) console.log('cover label collisions:', collisions.join(', '));
+
+  // --- bottom-left log: two 16 px lines ---
+  ctx.fillStyle = '#8fa3ba';
+  ctx.font = '16px ui-monospace, "Cascadia Mono", Consolas, monospace';
+  ctx.fillText('ORION-3 CHARTED NINE FATHOMS', px(48), px(596));
+  ctx.fillText('SCOOPED ICE ' + String.fromCharCode(0x00B7) + ' +32 FUEL', px(48), px(620));
+}
+
+// a sphere-shaded body for the cover: bands or craters, one light vector
+// from the upper left, hard terminator, atmosphere rim in the body hue.
+function drawCoverPlanet(ctx, cx, cy, r, opts = {}) {
+  const lx = cx - r * 0.38;
+  const ly = cy - r * 0.42;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.clip();
+  const disc = ctx.createRadialGradient(lx, ly, r * 0.1, lx, ly, r * 1.55);
+  if (opts.bands) {
+    disc.addColorStop(0, '#e3c48c');
+    disc.addColorStop(0.45, opts.bands[1] || '#a9793f');
+    disc.addColorStop(1, '#58422c');
+  } else {
+    const tint = opts.tint || '#8f8578';
+    disc.addColorStop(0, lightenHex(tint, 0.5));
+    disc.addColorStop(0.45, tint);
+    disc.addColorStop(1, darkenHex(tint, 0.55));
+  }
+  ctx.fillStyle = disc;
+  ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+  // surface detail: latitude bands for giants
+  if (opts.bands) {
+    for (let i = 0; i < 3; i++) {
+      const by = cy + (i - 1) * r * 0.42;
+      ctx.fillStyle = `rgba(255,255,255,${0.06 + i * 0.02})`;
+      ctx.fillRect(cx - r, by - r * 0.1, r * 2, r * 0.2);
+    }
+  }
+  // craters for moons/rock
+  if (opts.craters) {
+    for (let i = 0; i < opts.craters; i++) {
+      const a = (i / opts.craters) * Math.PI * 2 + 0.7;
+      const d = r * 0.55;
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.beginPath();
+      ctx.ellipse(cx + Math.cos(a) * d, cy + Math.sin(a) * d, r * 0.14, r * 0.1, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // hard terminator
+  const term = ctx.createLinearGradient(lx, ly, 2 * cx - lx, 2 * cy - ly);
+  term.addColorStop(0, 'rgba(0,0,0,0)');
+  term.addColorStop(0.45, 'rgba(0,0,0,0)');
+  term.addColorStop(1, 'rgba(4,8,16,0.72)');
+  ctx.fillStyle = term;
+  ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+  ctx.restore();
+  // atmosphere rim in the body's hue at 30% alpha
+  ctx.strokeStyle = opts.bands ? 'rgba(232,213,168,0.30)' : 'rgba(143,133,120,0.30)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.stroke();
+  // rings: two layers with a gap, behind the planet (halves split by clip)
+  if (opts.ring) {
+    const tilt = (opts.ringTilt || 18) * Math.PI / 180;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(tilt);
+    ctx.beginPath();
+    ctx.rect(-r * 3, -r * 3, r * 6, r * 3);
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(210,188,152,0.5)';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.75, r * 0.42, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(226,206,172,0.4)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.52, r * 0.36, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(tilt);
+    ctx.beginPath();
+    ctx.rect(-r * 3, 0, r * 6, r * 3);
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(210,188,152,0.5)';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.75, r * 0.42, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(226,206,172,0.4)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.52, r * 0.36, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function lightenHex(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  const f = (v) => Math.round(v + (255 - v) * amt);
+  return `#${f(r).toString(16).padStart(2, '0')}${f(g).toString(16).padStart(2, '0')}${f(b).toString(16).padStart(2, '0')}`;
+}
+function darkenHex(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  const f = (v) => Math.round(v * (1 - amt));
+  return `#${f(r).toString(16).padStart(2, '0')}${f(g).toString(16).padStart(2, '0')}${f(b).toString(16).padStart(2, '0')}`;
 }
 
 // label width helper (letter-spacing aware)
@@ -844,11 +747,11 @@ export function drawTitle(ctx, w, h, game) {
     ring: true, moon: { angle: 1.2, dist: Math.min(w, h) * 0.26 * 1.9, r: Math.min(w, h) * 0.26 * 0.22 },
     scanned: false, progress: 0, claimedBy: null, name: '', sample: '', blinkPh: 0
   };
-  drawBody(ctx, giant, game.time);
+  drawPlanetBody(ctx, giant, game.time);
   const ship = {
     x: w * 0.3, y: h * 0.62, vx: 40, vy: 0, angle: -0.15, thrusting: true
   };
-  drawShip(ctx, ship, game.time, 1);
+  drawShipSilhouette(ctx, ship, game.time, 1, 1);
 
   // scrim, heavier on the left where the type sits
   const scrim = ctx.createLinearGradient(0, 0, w * 0.7, 0);
@@ -952,74 +855,74 @@ export function drawPause(ctx, w, h, buttons) {
   for (const b of buttons) button(ctx, b);
 }
 
-export function drawSummary(ctx, w, h, game, buttons, final = false, opts = {}) {
+export function drawEndSummary(ctx, w, h, game, buttons, final = false, opts = {}) {
   const cardOnly = Boolean(opts.cardOnly);
   if (!cardOnly) {
-    // a light veil: the sector behind the card must read — planets on their
-    // lit limb around RGB 30-45, star dots faintly visible — while the card
-    // text keeps its contrast
-    ctx.fillStyle = 'rgba(4,6,12,0.58)';
+    // background dimmed to 45%: the hero planet behind stays readable
+    ctx.fillStyle = 'rgba(4,6,12,0.55)';
     ctx.fillRect(0, 0, w, h);
   }
   const cx = w / 2;
-  const title = final ? 'RUN COMPLETE' : 'SECTOR COMPLETE';
-  const rows = [
-    ['CHARTED', `${game.chartedCount} / ${game.sector.quota} required`],
-    ['SAMPLES', String(game.samples)],
-    ['KILLS', String(game.ship.kills || 0)],
-    ['FUEL LEFT', String(Math.round(Math.max(0, game.ship.fuel)))]
-  ];
 
   if (cardOnly) {
-    // a card over the staged world, not a full scrim
-    const cw = 560;
-    const ch = 400;
+    // a card over the staged world
+    const cw = 620;
+    const ch = 460;
     const x = cx - cw / 2;
     const y = h * 0.5 - ch / 2;
     panel(ctx, x, y, cw, ch, final ? 'rgba(111,211,154,0.5)' : 'rgba(99,184,232,0.4)');
-    text(ctx, title, cx, y + 54, {
-      size: 24, colour: final ? '#6fd39a' : '#cfe3f2', align: 'center', spacing: 0.12, bold: true
+    text(ctx, final ? 'RUN COMPLETE' : 'SECTOR COMPLETE', cx, y + 56, {
+      size: 30, colour: final ? '#6fd39a' : '#cfe3f2', align: 'center', spacing: 0.14, bold: true
     });
+    const rows = endRows(game, final);
     rows.forEach(([label, value], i) => {
-      const y = y0(y, i);
-      text(ctx, label, x + 60, y, { size: 17, colour: '#9fb4cc', spacing: 0.12, bold: true });
-      text(ctx, value, x + cw - 60, y, { size: 17, colour: '#cfe3f2', bold: true, align: 'right' });
-    });
-    const lines = wrap(ctx, game.sector.note || '', 40);
-    lines.slice(0, 2).forEach((ln, li) => {
-      text(ctx, ln, cx, y + ch - 96 + li * 20, { size: 13, colour: '#8fa3b8', align: 'center' });
+      const ry = y + 120 + i * 34;
+      text(ctx, label, x + 60, ry, { size: 18, colour: '#9fb4cc', spacing: 0.12, bold: true });
+      text(ctx, value, x + cw - 60, ry, { size: 18, colour: '#cfe3f2', bold: true, align: 'right' });
     });
     return;
   }
 
-  text(ctx, title, cx, h * 0.18, {
+  // end frame: RUN COMPLETE 30 px at y 115; nothing above y 24
+  text(ctx, final ? 'RUN COMPLETE' : 'SECTOR COMPLETE', cx, 115, {
     size: 30, colour: final ? '#6fd39a' : '#cfe3f2', align: 'center', spacing: 0.14, bold: true
   });
+  const rows = endRows(game, final);
   rows.forEach(([label, value], i) => {
-    const y = h * 0.32 + i * 44;
-    text(ctx, label, cx - 200, y, { size: 18, colour: '#9fb4cc', spacing: 0.12, bold: true });
-    text(ctx, value, cx + 200, y, { size: 18, colour: '#cfe3f2', bold: true, align: 'right' });
+    const ry = 200 + i * 34;
+    text(ctx, label, 740, ry, { size: 20, colour: '#9fb4cc', spacing: 0.12, bold: true });
+    text(ctx, value, 1180, ry, { size: 22, colour: '#cfe3f2', bold: true, align: 'right' });
   });
 
-  const lines = wrap(ctx, game.sector.note || '', 52);
-  lines.slice(0, 2).forEach((ln, li) => {
-    text(ctx, ln, cx, h * 0.62 + li * 20, { size: 14, colour: '#8fa3b8', align: 'center' });
-  });
-
-  // footer line, centred under the stats block: monospace 15 px, dim slate
+  // two control hints near y 395
   ctx.save();
-  ctx.font = '15px ui-monospace, "Cascadia Mono", Consolas, monospace';
-  ctx.letterSpacing = '2px';
+  ctx.font = '14px ui-monospace, "Cascadia Mono", Consolas, monospace';
+  ctx.letterSpacing = '0.08em';
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#788ca5';
-  ctx.fillText('SPACE — FLY AGAIN     R — NEW SECTOR', cx, 625);
+  ctx.fillStyle = '#8fa3b8';
+  ctx.fillText('SPACE - FLY AGAIN', cx - 130, 395);
+  ctx.fillText('R - NEW SECTOR', cx + 130, 395);
   ctx.restore();
 
   for (const b of buttons) button(ctx, b);
 }
 
-function y0(cardY, i) {
-  return cardY + 100 + i * 42;
+// the end-summary rows: one consistent set across combat and end
+function endRows(game, final) {
+  const sites = (game.bodies || []).length || 1;
+  const score = game.score || game.samples || 0;
+  return [
+    ['CHARTED', `${game.chartedCount || 0}/${sites}`],
+    ['SAMPLES', String(game.samples || 0)],
+    ['HOSTILES', String(game.ship.kills || 0)],
+    ['FUEL LEFT', String(Math.round(Math.max(0, game.ship.fuel)))],
+    ['SCORE', scoreString(score)]
+  ];
+}
+
+// thousands-separated score
+function scoreString(score) {
+  return String(score).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
 export function drawCredits(ctx, w, h) {

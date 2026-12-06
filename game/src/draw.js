@@ -143,7 +143,59 @@ export function drawSky(ctx, w, h, cam, sky, time) {
 // A body (ARTSPEC 2 — eight steps, in order)
 // ---------------------------------------------------------------------------
 
-export function drawBody(ctx, body, time) {
+// One label placer for body names and status tags: keeps a rectangle per
+// label and refuses any placement that intersects another label rectangle, a
+// body disc, or a chart ring. Name tries below, above, left, then right;
+// the tag is dropped entirely when no free slot exists.
+const labelRegistry = [];
+let labelBodies = [];
+export function resetLabelPlacer() {
+  labelRegistry.length = 0;
+  labelBodies = [];
+}
+export function setLabelBodies(bodies) {
+  labelBodies = bodies || [];
+}
+function textBox(ctx, str, x, y, size) {
+  ctx.save();
+  ctx.font = `${size}px ui-monospace, "Cascadia Mono", Consolas, monospace`;
+  const w = ctx.measureText(str.toUpperCase()).width * 1.12;
+  ctx.restore();
+  return { x0: x - w / 2, x1: x + w / 2, y0: y - size, y1: y + size * 0.25, w };
+}
+function rectHitsCircle(rect, c) {
+  const nx = Math.max(rect.x0, Math.min(c.x, rect.x1));
+  const ny = Math.max(rect.y0, Math.min(c.y, rect.y1));
+  const dx = c.x - nx;
+  const dy = c.y - ny;
+  return dx * dx + dy * dy <= c.r * c.r;
+}
+function rectHitsRect(a, b) {
+  return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+}
+function placeLabel(ctx, str, cx, cy, ringR, size) {
+  if (!str) return null;
+  const w = textBox(ctx, str, 0, 0, size).w;
+  const cands = [
+    { x: cx, y: cy + ringR + 20 + size * 0.6 }, // below
+    { x: cx, y: cy - ringR - 18 },               // above
+    { x: cx - w / 2 - 12, y: cy },              // left
+    { x: cx + w / 2 + 12, y: cy }               // right
+  ];
+  for (const c of cands) {
+    const rect = { x0: c.x - w / 2, x1: c.x + w / 2, y0: c.y - size, y1: c.y + size * 0.25 };
+    const hitBody = labelBodies.some((b) =>
+      rectHitsCircle(rect, { x: b.x, y: b.y, r: b.r + 6 }));
+    const hitLabel = labelRegistry.some((r) => rectHitsRect(rect, r));
+    if (!hitBody && !hitLabel) {
+      labelRegistry.push(rect);
+      return c;
+    }
+  }
+  return null; // dropped: print nothing rather than overlap
+}
+
+export function drawPlanetBody(ctx, body, time) {
   const cx = body.x;
   const cy = body.y;
   const r = body.r;
@@ -222,7 +274,7 @@ export function drawBody(ctx, body, time) {
     ctx.stroke();
   }
 
-  // 6. atmosphere
+  // 6. atmosphere: gradient wash plus a 1.5 px rim in the body's hue at 30%
   const atmo = ctx.createRadialGradient(cx, cy, r, cx, cy, r * 1.34);
   atmo.addColorStop(0, rgba(def.base, 0.30));
   atmo.addColorStop(1, rgba(def.base, 0));
@@ -230,8 +282,14 @@ export function drawBody(ctx, body, time) {
   ctx.beginPath();
   ctx.arc(cx, cy, r * 1.34, 0, Math.PI * 2);
   ctx.fill();
+  ctx.strokeStyle = rgba(def.base, 0.30);
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r + 0.75, 0, Math.PI * 2);
+  ctx.stroke();
 
-  // 7. ring — one continuous ellipse, clipped outside the disc
+  // 7. ring — one continuous ellipse, clipped outside the disc, with a
+  // shadow under the planet
   if (body.ring) drawRing(ctx, body);
 
   // 8. satellite
@@ -261,30 +319,34 @@ export function drawBody(ctx, body, time) {
     ctx.setLineDash([]);
   }
 
-  // body label + status line (ARTSPEC 4). A claim stacks above the name
-  // (18 px apart); staged bodies can flip the name below the body so it
-  // clears the HUD panel. The cover silences every world label.
-  if (!body.silent) {
-    const labelY = body.labelBelow ? cy + r + 18 : cy - r - 16;
-    text(ctx, body.name, cx, labelY, { size: 14, colour: '#cfe3f2', spacing: 0.12, align: 'center' });
-  }
+  // status line text, computed before the label block reads it
   let status = '';
   let statusColour = '#9fb4cc';
-  let claimAbove = false;
   if (body.scanned) {
     status = 'CHARTED';
     statusColour = 'rgba(111,211,154,0.95)';
   } else if (body.claimedBy) {
     status = `${body.claimedBy.name} CLAIM`;
     statusColour = body.claimedBy.colour;
-    claimAbove = true;
   } else if (body.progress > 0) {
     status = `SURVEYING ${Math.round(body.progress * 100)}%`;
     statusColour = '#cfe3f2';
   }
-  if (status && !body.panelStatus && !body.silent) {
-    const statusY = claimAbove ? cy - r - 34 : cy + r + 18;
-    text(ctx, status, cx, statusY, { size: 11, colour: statusColour, spacing: 0.08, align: 'center' });
+
+  // body label + status line through the one placer: below, above, left,
+  // right — dropped rather than overlapping
+  if (!body.silent) {
+    const ringR = r + 6;
+    const nameSpot = placeLabel(ctx, body.name, cx, cy, ringR, 14);
+    if (nameSpot) {
+      text(ctx, body.name, nameSpot.x, nameSpot.y, { size: 14, colour: '#cfe3f2', spacing: 0.12, align: 'center' });
+    }
+    if (status) {
+      const tagSpot = placeLabel(ctx, status, cx, cy, ringR, 11);
+      if (tagSpot) {
+        text(ctx, status, tagSpot.x, tagSpot.y, { size: 11, colour: statusColour, spacing: 0.08, align: 'center' });
+      }
+    }
   }
 }
 
@@ -480,10 +542,16 @@ function drawRing(ctx, body) {
   ctx.rect(-r * 3, -r * 3, r * 6, r * 6);
   ctx.arc(0, 0, r, 0, Math.PI * 2, true);
   ctx.clip('evenodd');
-  ctx.strokeStyle = 'rgba(170,186,214,0.30)';
-  ctx.lineWidth = 1.5;
+  // two layers with a gap between them
+  ctx.strokeStyle = 'rgba(210,188,152,0.50)';
+  ctx.lineWidth = 8;
   ctx.beginPath();
   ctx.ellipse(0, 0, r * 1.75, r * 0.42, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(226,206,172,0.40)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r * 1.52, r * 0.36, 0, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
 }
@@ -519,72 +587,78 @@ function drawMoon(ctx, body, time) {
 // The ship (ARTSPEC 3)
 // ---------------------------------------------------------------------------
 
-export function drawShip(ctx, ship, time, zoom, scale = 1) {
+// The ship: a readable twin-boom survey craft — two forward booms joined by a
+// cross spar, a cockpit block, one dorsal sensor mast, two engine nozzles
+// with additive cyan glow and a three-particle trail fading over 0.4 s.
+// Drawn 34-44 px at zoom 1.0, with a 1 px dark outline.
+export function drawShipSilhouette(ctx, ship, time, zoom, scale = 1) {
   ctx.save();
   ctx.translate(ship.x, ship.y);
   ctx.rotate(ship.angle);
-  // the ship never scales with zoom; staged frames pass an extra scale.
-  // the player hull reads 1.15x its drawn size everywhere it appears.
-  ctx.scale((scale * 1.15) / zoom, (scale * 1.15) / zoom);
+  ctx.scale(scale / zoom, scale / zoom);
 
-  // ion trail: a single short tapered cone from the nozzles, fading to nothing
+  // three-particle trail fading over 0.4 s, alpha .5
   if (ship.thrusting) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    const cone = ctx.createLinearGradient(-11, 0, -23, 0);
-    cone.addColorStop(0, 'rgba(180,230,255,0.55)');
-    cone.addColorStop(1, 'rgba(180,230,255,0)');
-    ctx.fillStyle = cone;
-    ctx.beginPath();
-    ctx.moveTo(-11, -2.5);
-    ctx.lineTo(-23, 0);
-    ctx.lineTo(-11, 2.5);
-    ctx.closePath();
-    ctx.fill();
+    for (let i = 0; i < 3; i++) {
+      const p = ((time * 2.5 + i * 0.133) % 0.4) / 0.4;
+      const a = 0.5 * (1 - p);
+      const d = -32 - p * 52;
+      ctx.fillStyle = `rgba(140,220,255,${a})`;
+      ctx.beginPath();
+      ctx.arc(d, (i - 1) * 6, 3.2 - p * 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // two nozzle glows #9fd8ff at alpha .85, r 4
+    for (const ny of [-18, 18]) {
+      const glow = ctx.createRadialGradient(-28, ny, 1, -28, ny, 4);
+      glow.addColorStop(0, 'rgba(159,216,255,0.85)');
+      glow.addColorStop(1, 'rgba(159,216,255,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(-28, ny, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
-  // slim hull, pointed at the nose
-  const hull = ctx.createLinearGradient(0, -5, 0, 5);
-  hull.addColorStop(0, '#dfe9f5');
-  hull.addColorStop(1, '#7f93aa');
-  ctx.fillStyle = hull;
+  // hull: 44 px tip to tail (every coordinate x2.0), #d7dfe9, 1 px #0a1220
   ctx.beginPath();
-  ctx.moveTo(18, 0);
-  ctx.lineTo(-10, -4.5);
-  ctx.lineTo(-8, 0);
-  ctx.lineTo(-10, 4.5);
+  ctx.moveTo(42, 0);
+  ctx.lineTo(-24, -8);
+  ctx.lineTo(-24, 8);
   ctx.closePath();
+  ctx.fillStyle = '#d7dfe9';
+  ctx.fill();
+  ctx.strokeStyle = '#0a1220';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // twin booms: two 16x6 px pods at +-18 y on the wing line
+  ctx.fillStyle = '#d7dfe9';
+  ctx.strokeStyle = '#0a1220';
+  for (const by of [-18, 18]) {
+    ctx.beginPath();
+    ctx.rect(0, by - 3, 16, 6);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // dorsal mast: 2x14 px
+  ctx.fillStyle = '#b9c4d2';
+  ctx.fillRect(16, -28, 2, 14);
+
+  // cockpit dot r 3
+  ctx.fillStyle = '#7fe3ff';
+  ctx.beginPath();
+  ctx.arc(24, 0, 3, 0, Math.PI * 2);
   ctx.fill();
 
-  // two thin swept wings
-  ctx.fillStyle = '#8fa3b8';
-  ctx.beginPath();
-  ctx.moveTo(4, -3);
-  ctx.lineTo(-7, -10);
-  ctx.lineTo(-9, -4);
-  ctx.closePath();
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(4, 3);
-  ctx.lineTo(-7, 10);
-  ctx.lineTo(-9, 4);
-  ctx.closePath();
-  ctx.fill();
-
-  // cockpit canopy: a short dark-teal wedge on the front third
-  ctx.fillStyle = '#1e3d47';
-  ctx.beginPath();
-  ctx.moveTo(13, 0);
-  ctx.lineTo(4, -2.6);
-  ctx.lineTo(4, 2.6);
-  ctx.closePath();
-  ctx.fill();
-
-  // two engine nozzles at the tail
+  // two engine nozzles at the tail, under the boom pods
   ctx.fillStyle = '#3d4a5c';
-  ctx.fillRect(-11.5, -3.6, 2.8, 2.8);
-  ctx.fillRect(-11.5, 0.8, 2.8, 2.8);
+  ctx.fillRect(-28, -21, 6, 6);
+  ctx.fillRect(-28, 15, 6, 6);
 
   ctx.restore();
 }
@@ -594,12 +668,13 @@ export function drawShip(ctx, ship, time, zoom, scale = 1) {
 // ---------------------------------------------------------------------------
 
 export function drawStatusCard(ctx, game) {
-  const x = 20;
-  const y = 20;
-  const w = 340;
-  const h = 150;
+  const x = 14;
+  const y = 14;
+  const w = 396;
+  const h = 226;
   const ship = game.ship;
   const stats = game.stats;
+  const sites = game.sites || (game.bodies || []).length || 10;
 
   ctx.save();
   ctx.fillStyle = 'rgba(10,17,30,0.70)';
@@ -610,24 +685,26 @@ export function drawStatusCard(ctx, game) {
   ctx.stroke();
   ctx.restore();
 
-  text(ctx, game.sector.name, x + 16, y + 26, { size: 16, colour: '#9fb4cc', spacing: 0.12, bold: true });
+  text(ctx, game.sector.name, x + 16, y + 24, { size: 15, colour: '#9fb4cc', spacing: 0.12, bold: true });
 
-  // FUEL
-  const fuelRatio = Math.max(0, Math.min(1, ship.fuel / stats.maxFuel));
-  text(ctx, 'FUEL', x + 16, y + 58, { size: 18, colour: '#9fb4cc', spacing: 0.12, bold: true });
-  bar(ctx, x + 16, y + 66, 220, 6, fuelRatio, '#63b8e8');
-  text(ctx, Math.round(ship.fuel), x + w - 16, y + 58, { size: 18, colour: '#cfe3f2', bold: true, align: 'right' });
-
-  // HULL
-  const hullRatio = Math.max(0, Math.min(1, ship.hull / stats.maxHull));
-  text(ctx, 'HULL', x + 16, y + 96, { size: 18, colour: '#9fb4cc', spacing: 0.12, bold: true });
-  bar(ctx, x + 16, y + 104, 220, 6, hullRatio, hullBarColour(hullRatio));
-  text(ctx, Math.round(ship.hull), x + w - 16, y + 96, { size: 18, colour: '#cfe3f2', bold: true, align: 'right' });
-
-  // KILLS + CHARTED
-  text(ctx, `KILLS ${ship.kills || 0}`, x + 16, y + 136, { size: 15, colour: '#9fb4cc', bold: true });
-  text(ctx, `CHARTED ${game.chartedCount} / ${game.sector.quota} REQUIRED`, x + w - 16, y + 136, {
-    size: 15, colour: game.quotaMet ? '#6fd39a' : '#cfe3f2', bold: true, align: 'right'
+  // rows: FUEL / HULL / SAMPLES / SCANS / CHARTED / HOSTILES, pitch 30
+  const rows = [
+    ['FUEL', String(Math.round(ship.fuel)), '#63b8e8'],
+    ['HULL', String(Math.round(ship.hull)), hullBarColour(Math.max(0, ship.hull / stats.maxHull))],
+    ['SAMPLES', String(game.samples || 0), '#cfe3f2'],
+    ['SCANS', String(game.chartedCount || 0), '#cfe3f2'],
+    ['CHARTED', `${game.chartedCount || 0}/${sites}`, '#6fd39a'],
+    ['HOSTILES', String(ship.kills || 0), '#e8b45a']
+  ];
+  rows.forEach(([label, value, colour], i) => {
+    const ry = y + 46 + i * 30;
+    text(ctx, label, x + 16, ry, { size: 18, colour: '#9fb4cc', spacing: 0.12, bold: true });
+    text(ctx, value, x + w - 16, ry, { size: 18, colour, bold: true, align: 'right' });
+    if (i === 0 || i === 1) {
+      bar(ctx, x + 16, ry + 8, w - 32, 4,
+        i === 0 ? Math.max(0, ship.fuel / stats.maxFuel) : Math.max(0, ship.hull / stats.maxHull),
+        colour);
+    }
   });
 }
 
@@ -648,7 +725,7 @@ function hullBarColour(ratio) {
   return '#e8665a';
 }
 
-export function drawSurveyLog(ctx, game) {
+export function drawLog(ctx, game) {
   const h = ctx.canvas.height;
   const lines = game.log.slice(-5);
   if (!lines.length) return;
@@ -710,6 +787,13 @@ export function drawRelay(ctx, relay, quotaMet, time) {
   ctx.strokeRect(-9, -9, 18, 18);
   ctx.restore();
 
+  if (relay.singleLine) {
+    // the end frame keeps exactly one line at its stated position
+    text(ctx, relay.singleLine, relay.labelX, relay.labelY, {
+      size: 13, colour: '#6fd39a', spacing: 0.1, align: 'center', bold: true
+    });
+    return;
+  }
   text(ctx, 'RELAY', cx, cy + r + 22, { size: 12, colour: '#9fb4cc', spacing: 0.14, align: 'center' });
   if (quotaMet) {
     text(ctx, 'CHART COMPLETE · DELIVER', cx, cy + r + 38, {

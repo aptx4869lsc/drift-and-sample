@@ -11,7 +11,7 @@
 
 import { Game } from 'game';
 import * as ui from 'ui';
-import { drawBody } from 'draw';
+import { drawPlanetBody } from 'draw';
 import { Audio } from 'audio';
 import { loadSave, saveProgress } from 'save';
 import { UPGRADES, SECTOR_WORDS, BODY_KINDS, rngFromString } from 'core';
@@ -360,12 +360,12 @@ function drawConsolePanels() {
 function drawSummaryScreen(w, h) {
   if (screen === 'end') {
     summaryButtons(w, h, game);
-    ui.drawSummary(ctx, w, h, game, buttons, true);
+    ui.drawEndSummary(ctx, w, h, game, buttons, true);
     return;
   }
   if (screen === 'lost') {
     summaryButtons(w, h, game);
-    ui.drawSummary(ctx, w, h, game, buttons, false);
+    ui.drawEndSummary(ctx, w, h, game, buttons, false);
     ctx.fillStyle = '#e8665a';
     ctx.font = '700 20px system-ui, sans-serif';
     ctx.textAlign = 'center';
@@ -373,7 +373,7 @@ function drawSummaryScreen(w, h) {
     return;
   }
   summaryButtons(w, h, game);
-  ui.drawSummary(ctx, w, h, game, buttons, false);
+  ui.drawEndSummary(ctx, w, h, game, buttons, false);
 }
 
 // ---------------------------------------------------------------------------
@@ -394,7 +394,7 @@ function drawStaged() {
     game.draw(ctx);
     drawConsolePanels();
     // the sector chart fills the left of the frame
-    ui.drawSectorPanel(ctx, game, 20, 190, 560, 430);
+    ui.drawSectorPanel(ctx, game, 20, 252, 560, 268);
     return;
   }
   if (shot === 'combat') {
@@ -406,12 +406,14 @@ function drawStaged() {
   }
   if (shot === 'end') {
     buttons = [];
+    // no in-run HUD card on the end screen
+    game.noHud = true;
     // the run summary straight onto the main context, same as the cover
     // branch: world first, then the full summary over it, every frame
     game.draw(ctx);
     // the lower-right corner: the distant giant plus a seeded scatter of
     // dust motes and brighter stars so the corner reads as depth, not dead space
-    if (game.distant) drawBody(ctx, game.distant, game.time);
+    if (game.distant) drawPlanetBody(ctx, game.distant, game.time);
     const rng = rngFromString('end-corner');
     for (let i = 0; i < 15; i++) {
       const mx = 1025 + rng() * 525;
@@ -429,7 +431,7 @@ function drawStaged() {
       ctx.arc(sx, sy, 1.1 + rng() * 0.9, 0, Math.PI * 2);
       ctx.fill();
     }
-    ui.drawSummary(ctx, w, h, game, buttons, true);
+    ui.drawEndSummary(ctx, w, h, game, buttons, true);
     return;
   }
   // vis
@@ -462,10 +464,10 @@ function stageCover(g) {
   // ship low-left of centre, thrust lit, facing right
   g.ship.x = 700; g.ship.y = 552; g.ship.angle = 0;
   g.ship.vx = 60; g.ship.vy = -6;
-  g.ship.fuel = 78; g.ship.hull = 92;
+  g.ship.fuel = 96; g.ship.hull = 100;
   g.ship.thrusting = true;
-  g.ship.kills = 1;
-  g.samples = 214;
+  g.ship.kills = 0;
+  g.samples = 0;
 
   // charted three: the giant, the far body, one more
   giant.scanned = true;
@@ -533,19 +535,23 @@ function stagePlay(g) {
     r: 150 * 0.22
   };
 
-  g.ship.x = 1000; g.ship.y = 510; g.ship.angle = Math.PI;
+  g.ship.x = 1000; g.ship.y = 510; g.ship.angle = -0.14;
   g.ship.vx = 0; g.ship.vy = 0;
-  g.ship.fuel = 68; g.ship.hull = 100;
+  g.ship.fuel = 78; g.ship.hull = 92;
   g.ship.thrusting = false;
-  g.ship.kills = 0;
+  g.ship.kills = 1;
 
-  // six bodies in frame, clear of the chart panel (x 20-580, y 190-620)
+  // six bodies in frame, clear of the chart panel (x 20-580, y 190-620),
+  // every body at least 46 px radius
   const others = g.bodies.filter((b) => b !== planet);
-  const a = others.find((b) => b.kind === 'rock'); if (a) { a.x = 1250; a.y = 770; a.r = 30; }
+  const a = others.find((b) => b.kind === 'rock'); if (a) { a.x = 1250; a.y = 770; a.r = 46; }
   const b = others.find((b) => b.kind === 'ember'); if (b) { b.x = 1330; b.y = 230; b.r = 55; }
-  const c = others.find((b) => b.kind === 'ice'); if (c) { c.x = 900; c.y = 800; c.r = 36; }
+  const c = others.find((b) => b.kind === 'ice'); if (c) { c.x = 900; c.y = 800; c.r = 46; }
   const d = others.find((b) => b.kind === 'oasis'); if (d) { d.x = 1250; d.y = 560; d.r = 50; }
-  const e = others.find((b) => b.kind === 'wreck'); if (e) { e.x = 950; e.y = 220; e.r = 40; }
+  const e = others.find((b) => b.kind === 'wreck'); if (e) { e.x = 950; e.y = 220; e.r = 46; }
+  // charted 3 of 10: three bodies scanned
+  game.sites = 10;
+  [planet, a, b].forEach((bd) => { if (bd) bd.scanned = true; });
   g.bodies.forEach((bd, i) => {
     if ([planet, a, b, c, d, e].includes(bd)) return;
     bd.x = 2600 + i * 200;
@@ -554,21 +560,22 @@ function stagePlay(g) {
   g.battle.rivals.forEach((r, i) => { r.x = 3200 + i * 300; r.y = 2000 + i * 200; r.dead = false; });
   g.battle.drones = [];
   g.battle.bolts = [];
+  g.samples = 214;
   g.log = [
-    { text: 'logged Thin Veil · salt geode', t: 0 },
-    { text: 'scooped ice · +33 fuel', t: 0 }
+    { text: 'logged Thin Veil ﾷ salt geode', t: 0 },
+    { text: 'scooped ice ﾷ +33 fuel', t: 0 }
   ];
   g.agentEvents = [];
   g.snap(1000, 510);
 }
 
 function stageCombat(g) {
-  g.ship.x = 700; g.ship.y = 520; g.ship.angle = 0.15;
+  g.ship.x = 700; g.ship.y = 520; g.ship.angle = 0.105;
   g.ship.vx = 0; g.ship.vy = 0;
   g.ship.fuel = 54; g.ship.hull = 74;
   g.ship.thrusting = true;
   g.ship.kills = 2;
-  g.samples = 342;
+  g.samples = 380;
 
   // three rivals in frame, two drones, a claim tag
   const rivals = g.battle.rivals;
@@ -631,6 +638,10 @@ function stageCombat(g) {
     b.x = 2500 + (i % 5) * 240;
     b.y = 150 + ((i * 137) % 620);
   });
+  // charted 7 of 10: seven bodies charted in the combat frame
+  game.sites = 10;
+  const combatScanned = g.bodies.filter((b) => ![rustwell, claimed, green].includes(b)).slice(0, 7);
+  combatScanned.forEach((b) => { b.scanned = true; });
   // the chain banner and its shockwave
   g.battle.banner = { text: '×3 CHAIN / HULLS CLEARED', t: g.time - 0.5, colour: '#e8665a' };
   g.battle.shockwaves = [{ x: 1150, y: 620, t: 0.25 }];
@@ -649,7 +660,7 @@ function stageCombat(g) {
 }
 
 if (STAGED) {
-  game.shipScale = 1.6; // staged frames enlarge the ship for legibility
+  game.shipScale = 1.0; // the craft reads 34-44 px at zoom 1.0
   if (shot === 'cover') stageCover(game);
   else if (shot === 'play') stagePlay(game);
   else if (shot === 'combat') stageCombat(game);
@@ -659,7 +670,7 @@ if (STAGED) {
     game.startSector(2, { fresh: false });
     game.battle.startSector();
     const giant = game.bodies.find((b) => b.kind === 'gas');
-    if (giant) { giant.x = 1150; giant.y = 1250; giant.r = 130; giant.ring = true; }
+    if (giant) { giant.x = 1150; giant.y = 1250; giant.r = 240; giant.ring = true; }
     const ember = game.bodies.find((b) => b.kind === 'ember');
     if (ember) { ember.x = 1850; ember.y = 700; ember.r = 56; }
     const oasis = game.bodies.find((b) => b.kind === 'oasis');
@@ -669,26 +680,49 @@ if (STAGED) {
     // Hush staged clear of the footer line and every neighbouring label
     const hush = game.bodies.find((b) => b.name === 'Hush');
     if (hush) { hush.x = 1900; hush.y = 1500; hush.labelBelow = true; }
+    // charted 9 of 10: nine bodies charted by the end frame
+    game.sites = 10;
     game.bodies.forEach((b, i) => {
-      if (i < 8 && b !== wreck) b.scanned = true;
+      if (i < 9 && b !== wreck) b.scanned = true;
+    });
+    // no body, ring or label inside the summary safe band (screen x 560..1000,
+    // y 140..340 = world x 1260..1700, y 690..890): park bodies around the
+    // edges, outside the band, so the frame keeps its colour
+    const edgePark = [
+      { x: 2100, y: 1350 },
+      { x: 700, y: 1600 },
+      { x: 2400, y: 700 },
+      { x: 1100, y: 1650 }
+    ];
+    game.bodies.forEach((b, i) => {
+      if (b === giant) return;
+      const spot = edgePark[i % edgePark.length];
+      b.x = spot.x;
+      b.y = spot.y;
     });
     game.relay.x = 1950; game.relay.y = 1140;
-    game.ship.x = 1630; game.ship.y = 1260;
+    // the relay keeps exactly one line: "RELAY - CHART COMPLETE" at
+    // screen (1010, 640) = world (1710, 540)
+    game.relay.singleLine = 'RELAY - CHART COMPLETE';
+    game.relay.labelX = 1710;
+    game.relay.labelY = 540;
+    // ship parked at the relay with its engine glow
+    game.ship.x = 1950; game.ship.y = 1180;
     game.ship.angle = 2.6;
-    game.ship.fuel = 34; game.ship.hull = 88;
+    game.ship.thrusting = true;
+    game.ship.fuel = 34; game.ship.hull = 66;
     game.ship.kills = 6;
     game.samples = 486;
+    game.score = 486;
     game.delivered = true;
     if (game.battle.rivals[0]) { game.battle.rivals[0].x = 2600; game.battle.rivals[0].y = 1600; }
     if (game.battle.rivals[1]) { game.battle.rivals[1].x = 2500; game.battle.rivals[1].y = 300; }
     if (game.battle.rivals[2]) { game.battle.rivals[2].x = 2900; game.battle.rivals[2].y = 1200; }
-    // the lower-right corner: a clearly intentional distant giant, its fill
-    // at 0.35 so it reads as depth rather than a smudge
-    if (giant) giant.dim = true;
+    // the hero planet stays readable behind the summary: no dim, full shading
     game.distant = {
       x: 2120, y: 1560, r: 85,
       kind: 'gas', def: BODY_KINDS.gas, ring: false, scanned: true, claimedBy: null,
-      progress: 0, moon: null, labelBelow: false, dim: true, blinkPh: 0
+      progress: 0, moon: null, labelBelow: false, blinkPh: 0
     };
     game.snap(1500, 1000);
   } else if (shot === 'vis') {

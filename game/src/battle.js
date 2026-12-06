@@ -486,25 +486,23 @@ export class Battle {
       const age = this.game.time - this.banner.t;
       const a = age < 0.2 ? age / 0.2 : Math.max(0, 1 - (age - 0.4) / 1.4);
       const colour = this.banner.colour;
-      // the shockwave ring behind the banner, within 160 px of its centre
+      // the shockwave ring behind the banner, small and clear of objects
       for (let ring = 0; ring < 3; ring++) {
         const tr = Math.max(0, age - ring * 0.12);
-        const rad = 30 + tr * 130;
+        const rad = Math.min(120, 20 + tr * 90);
         const ra = Math.max(0, 1 - tr / 1.1);
-        ctx.strokeStyle = `rgba(232,102,90,${ra * 0.7})`;
-        ctx.lineWidth = 3 - ring;
+        ctx.strokeStyle = `rgba(232,102,90,${ra * 0.6})`;
+        ctx.lineWidth = 2 - ring * 0.5;
         ctx.beginPath();
-        ctx.arc(740, 190, rad, 0, Math.PI * 2);
-        ctx.stroke();
+      ctx.arc(540, 310, rad, 0, Math.PI * 2);
+      ctx.stroke();
       }
       ctx.save();
       ctx.globalAlpha = Math.min(1, a);
-      ctx.translate(740, 190);
+      ctx.translate(540, 310);
       ctx.fillStyle = colour;
-      ctx.shadowBlur = 24;
-      ctx.shadowColor = colour;
       ctx.textAlign = 'center';
-      ctx.font = '700 40px system-ui, sans-serif';
+      ctx.font = '700 24px system-ui, sans-serif';
       ctx.fillText(this.banner.text, 0, 0);
       ctx.restore();
     }

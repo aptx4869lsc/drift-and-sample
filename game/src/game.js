@@ -15,7 +15,7 @@ import {
   rngFromString,
   SHIP, HAZARDS, RELAY, PALETTE, COMBAT
 } from 'core';
-import { makeSky, drawSky, drawBody, drawShip, drawStatusCard, drawSurveyLog, drawRelay, drawParticles } from 'draw';
+import { makeSky, drawSky, drawPlanetBody, drawShipSilhouette, drawStatusCard, drawLog, drawRelay, drawParticles, resetLabelPlacer, setLabelBodies } from 'draw';
 import { Battle } from 'battle';
 
 const SCAN_RANGE = 96;        // extra reach past a body's limb
@@ -542,14 +542,16 @@ export class Game {
     // relay
     drawRelay(ctx, this.relay, this.quotaMet, this.time);
 
-    // bodies — the eight-step renderer in draw.js
+    // bodies — the eight-step renderer in draw.js; labels refuse overlaps
+    resetLabelPlacer();
+    setLabelBodies(this.bodies);
     for (const body of this.bodies) {
-      drawBody(ctx, body, this.time);
+      drawPlanetBody(ctx, body, this.time);
     }
 
     // ship
     if (!this.ship.dead) {
-      drawShip(ctx, this.ship, this.time, cam.zoom, this.shipScale);
+      drawShipSilhouette(ctx, this.ship, this.time, cam.zoom, this.shipScale);
     }
 
     // combat layer
@@ -563,8 +565,10 @@ export class Game {
     this.battle.drawScreen(ctx, cam.viewW, cam.viewH);
 
     // console, screen space
-    drawStatusCard(ctx, this);
-    drawSurveyLog(ctx, this);
+    if (!this.noHud) {
+      drawStatusCard(ctx, this);
+      drawLog(ctx, this);
+    }
   }
 }
 
